@@ -417,9 +417,11 @@ def update_repo(path: str, dry_run: bool = False, on_local: Optional[str] = None
     notes: List[str] = []
 
     # Fetch
-    ok, out, err = run_git(["-c", "maintenance.auto=false", "-c", "gc.auto=0", "fetch", "--all", "--tags"], cwd=path)
+    ok, out, err, note = fetch_all(path)
     if not ok:
         return UpdateResult(name, path, web_url, branch, False, [], [], ["git fetch failed"], error=(err or out).strip())
+    if note:
+        notes.append(note)
 
     # Target branch: explicit request (e.g. the GUI branch select) or BRANCH_OVERRIDES; default -- the current branch
     target = (requested_branch or "").strip() or branch_override(name, path)
@@ -698,7 +700,7 @@ def repo_status(path: str, fetch: bool = True) -> Dict[str, object]:
     info["branch"] = get_current_branch(path) or "DETACHED"
     info["branches"] = list_remote_branches(path)  # local refs only, no network
     if fetch:
-        ok, out, err = run_git(["-c", "maintenance.auto=false", "-c", "gc.auto=0", "fetch", "--all", "--tags"], cwd=path, env=NO_PROMPT_ENV, timeout=90)
+        ok, out, err, info["error"] = fetch_all(path, env=NO_PROMPT_ENV, timeout=90)
         if not ok:
             info["error"] = (err or out).strip()[-300:]
             info["state"] = "fetch-failed"
@@ -785,6 +787,18 @@ def run_git(args: List[str], cwd: str, env: Optional[Dict[str, str]] = None, tim
         return False, "", "Git not found in PATH. Install Git."
     except subprocess.TimeoutExpired:
         return False, "", f"git did not finish in {timeout}s"
+
+
+def fetch_all(path: str, extra: Tuple[str, ...] = (), env: Optional[Dict[str, str]] = None, timeout: Optional[int] = None) -> Tuple[bool, str, str, str]:
+    """`git fetch --all --tags` -> (ok, out, err, note). Tags that the remote moved to other commits make git fail although
+    the branches are fine: then the fetch is repeated without tags, the local tags stay as they are and `note` says so."""
+    base = ["-c", "maintenance.auto=false", "-c", "gc.auto=0", "fetch", "--all", *extra]
+    ok, out, err = run_git([*base, "--tags"], cwd=path, env=env, timeout=timeout)
+    moved = (out + err).count("(would clobber existing tag)")
+    if ok or not moved:
+        return ok, out, err, ""
+    ok, out, err = run_git([*base, "--no-tags"], cwd=path, env=env, timeout=timeout)
+    return ok, out, err, f"the remote moved {moved} existing tag(s); the local tags were kept" if ok else ""
 
 
 def fork_upstream_ref(path: str, branch: str) -> str:

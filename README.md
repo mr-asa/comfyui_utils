@@ -11,10 +11,10 @@ all in one browser UI. The original console tools still work (see the collapsed 
 
 1. Start the GUI: `utils_gui_run.bat` (Linux: `utils_gui_run.sh`) or the **Utils GUI** shortcut. It opens `http://127.0.0.1:8765/`
    (`python utils_gui.py --port N --no-browser` to change that). The server listens on `127.0.0.1` only and uses the Python standard library.
-2. Click the **gear** in the header and set your folders (ComfyUI, `custom_nodes`, the junction repo, workflows, wheels) and venvs. No hand editing of JSON needed.
+2. Click the **gear** in the header and set your folders (ComfyUI, `custom_nodes`, optional node storage, workflows, wheels) and venvs. No hand editing of JSON needed.
 3. Work through the tabs from left to right.
 
-Needs: Python with `requests` and `packaging` (any ComfyUI venv has them) and [`uv`](https://docs.astral.sh/uv/) (`pip install uv`) for installs and venv building.
+Needs: Python with `requests`, `packaging`, `Pillow` and `PyYAML` (any ComfyUI venv has them) and [`uv`](https://docs.astral.sh/uv/) (`pip install uv`) for installs and venv building.
 
 ## Screenshots
 
@@ -29,7 +29,7 @@ Needs: Python with `requests` and `packaging` (any ComfyUI venv has them) and [`
 | <img src="ico/build_venv_run.ico" width="16" height="16" alt=""> **Build venv** | Plan and build a fresh venv: picks the Python / CUDA / torch combination for which all your node requirements resolve and the most prebuilt wheels exist, then installs it with `uv`. |
 | <img src="ico/update_comfy_repos_run.ico" width="16" height="16" alt=""> **Custom nodes** | Two views over the same nodes. **Git:** scan ComfyUI and all custom nodes (fetch, ahead / behind, local changes), read the incoming commits, update with a policy for local changes, add a node by URL (a Pip audit starts right after), unlink or delete; filter by tag. **Links:** junction links between your node repo and `custom_nodes`, presets, tags, select by tag. The selection carries over between the views. |
 | <img src="ico/comfyui_pip_update_audit_run.ico" width="16" height="16" alt=""> **Pip audit** | Compare installed packages with the requirements of all nodes. States safe / safe +deps / risky, install preview with dependency changes, versions list, hold / pin, wheel updates. Install any package by hand (name or version specifier). **Check deps** runs `pip check` and adds the broken requirements to the table (tagged update / downgrade / install); **Purge cache** empties the package cache and reports the freed space. A hold or pin can be lifted for a single install when it blocks a dependency. |
-| <img src="ico/update_workflow_repos_run.ico" width="16" height="16" alt=""> **Workflows** | The same scan / update / add / delete for workflow sources, including partial (folder-only) sources. |
+| <img src="ico/update_workflow_repos_run.ico" width="16" height="16" alt=""> **Workflows** | **Library:** your workflows with model tags, filters, statistics, node packs (links, what is not downloaded), duplicates with compare, folder tree; move, rename and delete with undo, copy path, open in editor. **Sources:** the same scan / update / add / delete for workflow repositories, including partial (folder-only) sources. |
 | <img src="ico/compare_venv_versions_run.ico" width="16" height="16" alt=""> **Compare venvs** | Package versions side by side with colors; favorites (the key modules) are editable with undo. |
 
 Common to all tabs: a log panel at the bottom (resizable, clearable, colored), long jobs can be cancelled, confirmations before anything destructive. A running job shows its progress on its own tab (a bar and `done/total`); a job that finishes while you are on another tab leaves a green dot there.
@@ -47,12 +47,31 @@ What changed in the toolbox and why:
 - **Build venv.** `build_venv.py` (also a console tool): resolves all node requirements with uv, loosens conflicting pins, carries over packages from your other venvs, installs matching wheels, saves a lock in `locks/`.
 - **Custom nodes / Workflows.** Fetch and ahead / behind at a glance, incoming commits before updating, local changes stashed / skipped / discarded by choice. Partial workflow sources now remember the synced commit, so they show up-to-date or behind, with a link to the original. Add and remove sources from the UI; delete refuses to lose local work unless you confirm.
 - **Links view.** Junctions, presets and tags (the old link manager) with GitHub links per node, now a view of the Custom nodes tab.
-- **Settings gear.** All folders, venvs (comment, CUDA path, environment variables), global environment variables, wheel sources and updater options in one dialog.
+- **Settings gear.** All folders, venvs (comment, CUDA path), launch options (flags and environment variables, for all venvs or single ones), wheel sources and updater options in one dialog.
 - **Shared core.** `envtools.py`, `pip_audit_core.py`, `wheels.py` hold the logic used by both the console tools and the GUI. New console flags: `comfyui_pip_update_audit.py --hide-unchanged`, `--pip`. `run_comfyui.bat` now updates the frontend packages with uv when it is on PATH.
 
 ### Release notes
 
 <details open>
+<summary><b>2026-12-03</b></summary>
+
+- **Your workflows in one place.** Browse them with tags and statistics, find and compare duplicates, move, rename or delete them. Moves and renames can be undone, deleted files go to a trash.
+- **Sorting new downloads.** Point Settings to your downloads folder and bring new workflows into your collection; the ones you already have are marked. Workflows saved inside pictures are found too.
+- **Model versions kept apart.** Qwen, Flux and Wan workflows are sorted into a folder per version, such as `qwen/2.1`.
+- **Do I have this model?** In the workflow details and statistics every model and LoRA shows whether you have it, have something similar, or lets you search for it online; node packs are marked the same way. Click the icon for details and links. ComfyUI does not need to be running.
+- **No leftover folders.** Folders emptied by moving or deleting are removed.
+- **Only with changes.** One tick hides the files that moving or importing would leave as they are; it is remembered.
+- **Quicker selecting.** In every list, tick one row, then Shift+click another to tick everything in between. Or drag a frame over the checkboxes with the mouse; with Alt it inverts them.
+- **Cloud API workflows** (Seedream, Gemini, GPT and others) are gathered in an `api` section.
+- **Techniques.** Examples that show a method (loops, text tricks, image filters, language models) rather than a model get their own `techniques` section. Put any workflow there by choosing the family `techniques`.
+- **Fix the sorting yourself.** If a workflow's model family or task was not recognised, set it right in its details and import it from there. For "already have" you see which of your files it matches.
+- **Easier launch settings.** Choose in Settings what ComfyUI starts with: for all your environments or just for one.
+- **Clearer Settings.** Folders have understandable names and hints, and all found environments can be added at once.
+- **Fixed:** several errors when scanning and updating custom nodes.
+
+</details>
+
+<details>
 <summary><b>2026-11-13</b></summary>
 
 - **Custom nodes, branch select:** pick a target branch per repository in the Git table; confirm dialog lists the switches.
@@ -94,7 +113,7 @@ What changed in the toolbox and why:
 
 | File / folder | Content |
 |---|---|
-| `config.json` | folders, venvs (with hold / pin rules), environment variables, node tags. Edit it in **Settings**. |
+| `config.json` | folders, venvs (with hold / pin rules), node tags. Edit it in **Settings**. |
 | `wheel_sources.json` | wheel folder, package names and the GitHub / Hugging Face sources. |
 | `update_comfy_repos_config.json` | updater options (parallel jobs, auto-merge patterns). |
 | `run_comfyui_presets_config.json` | node presets (managed in the Custom nodes tab, Links view). |
@@ -242,9 +261,9 @@ easier maintenance, and fast enable/disable of node sets without moving files.
 - Presets are defined in `run_comfyui_presets_config.json` (`whitelist`/`blacklist` + `nodes` list).
 - The `current` preset is a no-op.
 - Creates a default `run_comfyui_presets_config.json` on first run if missing.
-- Launch flags are defined in `run_comfyui_flags_config.json` as a list of objects (`name`, `keys`, `comment`).
-- `current` is a list of active preset names. Press Enter to use it or enter numbers separated by spaces.
-- Use `@no_update` in a preset to skip frontend package updates for that run.
+- Launch options (flags, environment variables or both) are in `run_comfyui_flags_config.json`; edit them in **Settings → Launch options** or in the launcher.
+- An option is ticked for all venvs (`current`) or for single ones (`venvs`). Press Enter to launch with them; numbers typed in the launcher change the extras of the chosen venv.
+- Use `@no_update` in an option to skip frontend package updates for that run.
 - Updates ComfyUI frontend packages before launch.
 
 ### comfyui_pip_update_audit.py highlights

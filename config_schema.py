@@ -704,27 +704,6 @@ def prune_missing_venvs(cfg_v2: Dict[str, Any]) -> Tuple[Dict[str, Any], List[st
     return cfg, to_remove
 
 
-def emit_env_lines(cfg_v2: Dict[str, Any], venv_name: Optional[str] = None) -> List[str]:
-    cfg = _sanitize_v2(cfg_v2)
-    defaults = _ensure_dict(_ensure_dict(cfg.get("defaults")).get("env_vars"))
-    envs = _ensure_dict(cfg.get("environments"))
-    venvs = _ensure_dict(envs.get("venvs"))
-    selected = (venv_name or "").strip() or _get_selected_venv_name(cfg)
-    current = _ensure_dict(venvs.get(selected)).get("env_vars")
-    env_vars = {str(k): str(v) for k, v in defaults.items() if str(k).strip()}
-    env_vars.update({str(k): str(v) for k, v in _ensure_dict(current).items() if str(k).strip()})
-    return [f"{k}={v}" for k, v in env_vars.items()]
-    venv_comments = _ensure_dict(cfg.get("venv_comments"))
-    for raw_key, raw_comment in venv_comments.items():
-        key = str(raw_key).strip()
-        if not key:
-            continue
-        name = _resolve_or_create_venv_name(venvs, path_to_name, key)
-        if not name:
-            continue
-        venvs[name]["comment"] = str(raw_comment or "").strip()
-
-
 def get_pip_rules(cfg_v2: Dict[str, Any], venv_name: str) -> Tuple[List[str], Dict[str, str]]:
     """(hold_packages, pin_packages) of one venv."""
     cfg = _sanitize_v2(cfg_v2)

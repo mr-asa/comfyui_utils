@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from comfyui_root import default_workflows_dir, resolve_comfyui_root
+from update_comfy_repos import fetch_all
 from workflow_sources import (
     METADATA_FILE,
     read_metadata,
@@ -370,9 +371,9 @@ def prompt_windows_incompatible_action(path: Path, branch: str, bad_paths: List[
 
 
 def fetch_only(path: Path) -> tuple[bool, str]:
-    ok, out, err = run_git(["fetch", "--all", "--tags", "--prune"], path)
+    ok, out, err, note = fetch_all(str(path), ("--prune",))
     if ok:
-        return True, (out or "").strip()
+        return True, note or out.strip()
     return False, (err or out or "git fetch failed").strip()
 
 

@@ -119,6 +119,13 @@ def default_custom_nodes(root: Path) -> Path:
     return root / "custom_nodes"
 
 
+def default_library_dir(root: Path) -> Path:
+    """The user's own workflows (what ComfyUI shows): extras.workflows_library_dir of config.json (Settings), else the ComfyUI default."""
+    v2, _ = load_v2(str(Path(__file__).resolve().parent / "config.json"), auto_migrate=False)
+    custom = str((v2.get("extras") or {}).get("workflows_library_dir") or "").strip()
+    return Path(custom) if custom else root / "user" / "default" / "workflows"
+
+
 def default_workflows_dir(root: Path) -> Path:
     """The folder the workflow sources live in: extras.workflows_dir of config.json (Settings), else the ComfyUI default."""
     try:

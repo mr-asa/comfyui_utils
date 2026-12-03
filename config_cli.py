@@ -7,7 +7,6 @@ from pathlib import Path
 
 from config_schema import (
     add_or_update_venv,
-    emit_env_lines,
     get_value,
     list_venvs,
     load_v2,
@@ -20,6 +19,7 @@ from config_schema import (
     venv_exists,
     venv_python_path,
 )
+from launch_options import move_env_vars
 
 
 def _default_config_path() -> str:
@@ -56,10 +56,8 @@ def _cmd_set_selected_venv(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_emit_env(args: argparse.Namespace) -> int:
-    cfg, _ = load_v2(args.config, auto_migrate=True)
-    for line in emit_env_lines(cfg, venv_name=args.venv_name):
-        print(line)
+def _cmd_move_env(args: argparse.Namespace) -> int:
+    move_env_vars(args.config)
     return 0
 
 
@@ -245,9 +243,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_sel.add_argument("--name", default="", help="Optional stable venv name")
     p_sel.set_defaults(func=_cmd_set_selected_venv)
 
-    p_emit = sub.add_parser("emit-env", help="Emit env vars as KEY=VALUE lines")
-    p_emit.add_argument("--venv-name", default="")
-    p_emit.set_defaults(func=_cmd_emit_env)
+    p_move = sub.add_parser("move-env", help="Turn environment variables left in config.json into launch options")
+    p_move.set_defaults(func=_cmd_move_env)
 
     p_list = sub.add_parser("list-venvs", help="List venv records from config DB")
     p_list.set_defaults(func=_cmd_list_venvs)

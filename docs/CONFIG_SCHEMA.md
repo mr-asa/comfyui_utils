@@ -54,7 +54,7 @@
 
 ## Fill rules
 1. Put global paths only into `paths`.
-2. Put shared env vars into `defaults.env_vars`.
+2. Environment variables are launch options (`run_comfyui_flags_config.json`). Any `env_vars` here are moved there by `python config_cli.py move-env`, which the launcher and the GUI settings run.
 3. Put per-venv settings only into `environments.venvs.<name>`.
 4. Store human-readable purpose in `environments.venvs.<name>.comment`.
 5. Keep current selection only in `runtime.selected`.

@@ -95,7 +95,6 @@ if defined CUDA_HOME (
 set "TORCH_LIB=%ROOT%!VENV_DIR!\Lib\site-packages\torch\lib"
 if exist "%CUDA_BIN%" set "PATH=%CUDA_BIN%;%PATH%"
 if exist "%TORCH_LIB%" set "PATH=%TORCH_LIB%;%PATH%"
-call :apply_venv_env
 if defined CUDA_HOME (
   echo CUDA Toolkit path ^(CUDA_HOME^): %CUDA_HOME%
 ) else (
@@ -344,23 +343,6 @@ echo.
 echo.
 exit /b 0
 
-:apply_venv_env
-set "ENV_TMP=%TEMP%\comfyui_env_by_venv.txt"
-del /q "%ENV_TMP%" >nul 2>&1
-if not exist "%CONFIG_PATH%" exit /b 0
-for /f "usebackq delims=" %%L in (`python "%CONFIG_CLI%" --config "%CONFIG_PATH%" emit-env --venv-name "%VENV_DIR%"`) do (
-  >> "%ENV_TMP%" echo %%L
-)
-if not exist "%ENV_TMP%" exit /b 0
-for /f "usebackq tokens=1* delims==" %%A in ("%ENV_TMP%") do (
-  if not "%%~A"=="" (
-    set "%%~A=%%~B"
-    echo Env override: %%~A=%%~B
-  )
-)
-del /q "%ENV_TMP%" >nul 2>&1
-exit /b 0
-
 :after_links
 rem =========================================================
 rem Launch ComfyUI
@@ -371,18 +353,23 @@ set "FLAGS_OUT=%TEMP%\comfyui_flags_out.txt"
 set "COMFY_ARGS="
 set "UPDATE_FRONTEND=1"
 set "FLAGS_PRESETS="
-powershell -NoProfile -ExecutionPolicy Bypass -File "%FLAGS_SCRIPT%" -ConfigPath "%FLAGS_CONFIG%" -OutPath "%FLAGS_OUT%"
+if exist "%CONFIG_PATH%" python "%CONFIG_CLI%" --config "%CONFIG_PATH%" move-env
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FLAGS_SCRIPT%" -ConfigPath "%FLAGS_CONFIG%" -OutPath "%FLAGS_OUT%" -VenvName "%VENV_DIR%"
 if errorlevel 1 goto flags_fail
 if not exist "%FLAGS_OUT%" goto flags_fail
 for /f "usebackq tokens=1* delims==" %%A in ("%FLAGS_OUT%") do (
   if /I "%%A"=="COMFY_ARGS" set "COMFY_ARGS=%%B"
   if /I "%%A"=="UPDATE_FRONTEND" set "UPDATE_FRONTEND=%%B"
   if /I "%%A"=="FLAGS_PRESETS" set "FLAGS_PRESETS=%%B"
+  if /I "%%A"=="ENV" (
+    set "%%B"
+    echo Env: %%B
+  )
 )
 del /q "%FLAGS_OUT%" >nul 2>&1
 
 echo.
-echo Selected presets: %FLAGS_PRESETS%
+echo Launch options: %FLAGS_PRESETS%
 echo Launch args: %COMFY_ARGS%
 echo.
 

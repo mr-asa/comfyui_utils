@@ -8,12 +8,14 @@
 <style>
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #e1e5ec;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
   --accent: #3b6ef5; --ok: #1a8f4c; --warn: #b7791f; --bad: #c0392b; --info: #0e7490;
   --chip: #eef1f6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #14171d; --panel: #1c2028; --text: #e6e9f0; --muted: #98a2b3; --line: #2b313c;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
     --accent: #6d94ff; --ok: #4cc27e; --warn: #e0a64a; --bad: #ef6b5b; --info: #4cc3dc; --chip: #262b35;
   }
 }
@@ -40,7 +42,7 @@ label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted)
 .chip { padding: 0 8px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; cursor: pointer; color: var(--muted); user-select: none; }
 .chip.on { border-color: var(--accent); color: var(--text); }
 .tablewrap { flex: 1; min-height: 0; overflow: auto; }
-table { border-collapse: collapse; }
+table { border-collapse: separate; border-spacing: 0; }  /* every cell owns its line, so a sticky header keeps it */
 #tab-audit table { width: 100%; }  /* the Issue column uses the free width */
 td.trunc { max-width: 75vw; overflow: hidden; text-overflow: ellipsis; }
 select[data-bp] { width: 6em; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* branch cell: fixed narrow width */
@@ -49,7 +51,8 @@ th[data-rk="branch"] { min-width: 6em; }
 th, td { text-align: left; padding: 3px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
 th[data-dir=asc]::after { content: " ▲"; font-size: 10px; } th[data-dir=desc]::after { content: " ▼"; font-size: 10px; }
 th.sorted { color: var(--text); }
-th { position: sticky; top: 0; z-index: 2; background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; box-shadow: 0 1px 0 var(--line); }
+thead { position: sticky; top: 0; z-index: 2; }  /* the header moves as one: cells that stick on their own are rounded apart */
+th { position: relative; background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; }
 tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 td.used { white-space: normal; max-width: 300px; }
 td.issue { white-space: pre-wrap; width: 100%; min-width: 360px; overflow-wrap: anywhere; font-size: 12px; color: var(--muted); }
@@ -98,13 +101,19 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid var(--l
 #setfoot { padding: 8px 16px; display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); }
 #setbody h3 { margin: 14px 0 6px; font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
 .srow { display: flex; gap: 8px; align-items: center; margin: 3px 0; }
-.srow > label.sl { width: 190px; flex: none; color: var(--muted); }
+.srow > label.sl { width: 220px; flex: none; color: var(--muted); }
+.help { flex: none; display: inline-flex; justify-content: center; align-items: center; width: 16px; height: 16px; margin-left: auto; border: 1px solid var(--line); border-radius: 50%; font-size: 11px; color: var(--accent); cursor: help; position: relative; }
+h3 .help { margin-left: 6px; }
+.help:hover::after, .help:focus::after { content: attr(data-help); position: absolute; left: calc(100% + 6px); top: -4px; z-index: 20; width: 360px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.3); color: var(--text); font: 400 12px/1.45 system-ui, "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; text-align: left; white-space: normal; }
 .srow input[type=text] { flex: 1; min-width: 120px; }
 .srow .mark { width: 16px; text-align: center; flex: none; }
 .mark.ok { color: var(--ok); } .mark.no { color: var(--bad); }
 #setbody table { width: 100%; table-layout: fixed; }
 #setbody th { cursor: default; }
 #setbody td { padding: 2px 4px; border: none; }
+#setbody td .srow { margin: 0; }
+#setbody #set-ws-res table { table-layout: auto; }  /* "Test sources": columns follow their content */
+#set-ws-res td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 #setbody td input[type=text], #setbody td select { width: 100%; }
 #verdlg { width: min(1200px, 96vw); height: 94vh; max-height: 94vh; }
 #verdlg form { height: 100%; max-height: none; }
@@ -183,6 +192,63 @@ tr.sel td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .clr.has .x { display: block; } .clr .x:hover { color: var(--text); }
 button.tag { border: none; cursor: pointer; } button.tag:hover { color: var(--text); }
 .tag { padding: 0 7px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 12px; margin-right: 4px; }
+
+#lib-tree { flex: none; width: var(--treew, 230px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; padding: 4px; font-size: 13px; }
+main th::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; }
+main th:hover::before { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+#lib-tree div { display: flex; gap: 6px; padding: 1px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+#lib-tree div span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#lib-tree div:hover, #lib-tree div.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#lib-table { width: 100%; }
+#lib-table td.name { max-width: 300px; }
+#lib-table td.name, #lib-table td.path { overflow: hidden; text-overflow: ellipsis; }
+#lib-table td.path { max-width: 240px; }
+#lib-table td.tags { white-space: normal; min-width: 240px; }
+button.tag.fam { color: var(--accent); font-weight: 600; }
+.stats { padding: 10px 12px; max-width: 1500px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.tile { min-width: 130px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.tile b { display: block; font-size: 20px; font-weight: 600; } .tile span { font-size: 12px; color: var(--muted); }
+button.tile { background: none; color: inherit; text-align: left; cursor: pointer; } button.tile:hover:enabled { border-color: var(--accent); } button.tile:disabled { cursor: default; opacity: 1; }
+.scard.flash { border-color: var(--accent); }
+.donut { display: flex; gap: 10px; align-items: center; } .donut > svg { flex: none; width: 92px; height: 92px; } .donut > div { flex: 1; min-width: 0; }
+.donut > svg circle { fill: none; stroke-width: 7; cursor: pointer; } .donut > svg circle:hover { stroke-width: 9; } .donut > svg text { fill: var(--text); font-size: 8px; font-weight: 600; text-anchor: middle; }
+.sdot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.cols { display: flex; gap: 2px; align-items: stretch; height: 112px; }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.col:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.col i { width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; } .col span { white-space: nowrap; line-height: 16px; } .col em { font-style: normal; }
+.cards { columns: 360px; column-gap: 8px; }
+.scard { break-inside: avoid; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.scard h3 { display: flex; justify-content: space-between; margin: 0 0 3px; padding: 0 4px; }
+.srowb { display: flex; gap: 8px; align-items: center; height: 21px; padding: 0 4px; border-radius: 4px; font-size: 12.5px; cursor: pointer; }
+.srowb:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.sname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strack { flex: none; width: 90px; height: 8px; } .strack i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.snum { flex: none; min-width: 3.5ch; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.srowb .badge { font-size: 11px; }
+button.where { display: inline-flex; flex: none; justify-content: center; align-items: center; width: 17px; height: 17px; padding: 0; margin-right: 3px; border: none; border-radius: 4px; background: none; color: var(--muted); font-weight: 700; line-height: 1; vertical-align: middle; cursor: pointer; }
+button.where:hover { background: var(--chip); color: var(--text); } button.where.w-have { color: var(--ok); } button.where.w-similar { color: var(--warn); }
+.mrow { display: flex; align-items: flex-start; } .mrow > span { min-width: 0; overflow-wrap: anywhere; }
+#wherepop { position: fixed; inset: auto; margin: 0; max-width: min(620px, 94vw); padding: 8px 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0006; font-size: 13px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .acts button { display: inline-flex; gap: 6px; align-items: center; } #band { position: fixed; z-index: 30; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; } .wherehint { margin: 6px 0; font-size: 12px; } #wherepop > * + * { margin-top: 5px; } #wherepop .wpath { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; } #wherepop .wpath span { flex: 1; } #wherepop .wsearch { display: flex; gap: 8px; align-items: center; } #wherepop .plink svg { width: 17px; height: 17px; } #wherepop .plink { width: 26px; height: 24px; font-size: 17px; line-height: 1; text-decoration: none; }
+.plink { display: inline-flex; justify-content: center; align-items: center; width: 20px; height: 18px; border-radius: 4px; color: var(--muted); }
+a.plink:hover { background: var(--chip); color: var(--text); } .plink.guess { opacity: .45; } .plink img { width: 14px; height: 14px; }
+mark.mdel { background: color-mix(in srgb, var(--bad) 35%, transparent); color: inherit; border-radius: 2px; }
+mark.madd { background: color-mix(in srgb, var(--ok) 35%, transparent); color: inherit; border-radius: 2px; }
+.dbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.dact { flex: none; width: 70px; text-align: right; }
+button.xmark { flex: none; width: 20px; height: 20px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 4px; background: none; color: transparent; cursor: pointer; }
+button.xmark:hover:enabled { border-color: var(--bad); } button.xmark.on { background: var(--bad); border-color: var(--bad); color: #fff; } button.xmark:disabled { opacity: .3; cursor: default; }
+.trow { cursor: pointer; } .trow:hover, .trow.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.doomed a, .doomed .dpath { color: var(--bad); text-decoration: line-through; }
+#diffpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 16px; border-top: 1px solid var(--line); font-size: 13px; } #diffpick > div { display: flex; gap: 8px; align-items: flex-start; } #diffpick .dpath { overflow-wrap: anywhere; }
+.dup { padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.dup .drow, .dup.drow { display: flex; gap: 10px; align-items: center; padding: 1px 0; }
+.dup a { cursor: pointer; overflow-wrap: anywhere; flex: 1; }
+#diffdlg { width: min(1100px, 96vw); } #diffbody { padding: 4px 16px 12px; overflow: auto; max-height: 70vh; font-size: 13px; }
+#diffbody table { width: 100%; table-layout: fixed; } #diffbody td { white-space: pre-wrap; overflow-wrap: anywhere; }
+.s-new { color: var(--ok); } .s-have { color: var(--muted); } .s-move { color: var(--info); } .s-review { color: var(--warn); } .s-protected { color: var(--muted); border-style: dashed; } .s-error { color: var(--bad); }
 
 /* control rows: a small label on the left, the controls of one purpose on the right */
 .grp { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; border-bottom: 1px solid var(--line); }
@@ -322,7 +388,7 @@ header .spacer { flex: 1; }
   <div class="panel">
     <div class="grp"><span class="gl">Scan</span>
       <label>venv <select id="venv"></select></label>
-      <label title="Also scan requirements of the nodes in custom_nodes_repo_path (real clones, including ones not linked into custom_nodes)"><input type="checkbox" id="repo"> include custom_nodes_repo</label>
+      <label title="Also scan requirements of the nodes in the node storage folder (including ones not linked into custom_nodes)"><input type="checkbox" id="repo"> include node storage</label>
       <label title="Also list the GitHub / Hugging Face sources from wheel_sources.json to find newer prebuilt wheels (a few seconds)"><input type="checkbox" id="remotewh"> check wheel sources online</label>
       <label><input type="checkbox" id="pip"> use pip instead of uv</label>
       <button class="primary" id="run">Run audit</button>
@@ -367,7 +433,52 @@ header .spacer { flex: 1; }
     <details id="envd"><summary>comfy-env isolation</summary><div id="env"></div></details>
   </div>
 </section>
-<section id="tab-workflows" class="tabsec split" hidden>
+<section id="tab-workflows" class="tabsec" hidden>
+  <div class="subbar"><button type="button" data-wsub="library" class="on" title="Your own workflows: models, statistics, duplicates, folders">Library</button><button type="button" data-wsub="sources" title="Repositories with downloaded workflows">Sources</button></div>
+  <div class="subsec split" id="sub-wlibrary">
+  <div id="lib-tree"></div>
+  <div class="vgrip" id="lib-tgrip" title="Drag to change the width of the folder tree"></div>
+  <div class="panel" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+    <div class="grp"><span class="gl">Scan</span>
+      <button class="primary" id="lib-scan">Scan</button>
+      <span class="sep"></span>
+      <select id="lib-source" title="Your collection, or the folder you collect new workflows in (Settings → Import folder)"><option value="library">My workflows</option><option value="import">Import folder</option></select>
+      <select id="lib-view"><option value="table">Table</option><option value="stats">Statistics</option><option value="dups">Duplicates</option><option value="trash">Trash</option></select>
+      <span class="muted" id="lib-root"></span>
+    </div>
+    <div class="grp"><span class="gl">Filter</span>
+      <input type="text" id="lib-search" placeholder="name, folder, model, node pack…" size="28">
+      <select id="lib-family"></select><select id="lib-task"></select><select id="lib-domain"></select><select id="lib-kind"><option value="">JSON and images</option><option value="json">JSON only</option><option value="image">images only</option></select>
+      <label id="lib-changes-l" title="Hide the files that Move / Import would leave as they are. With rename files ticked, a new name counts as a change"><input type="checkbox" id="lib-changes"> only with changes</label>
+      <span id="lib-active"></span>
+      <span id="lib-chips"></span>
+      <span class="muted" id="lib-count"></span>
+    </div>
+    <div class="grp" id="lib-arrange"><span class="gl">Arrange</span>
+      <button id="lib-selmove" title="Visible workflows that have something in the New place column">Select with changes</button><button id="lib-selvis">Select visible</button><button id="lib-selnone">Clear</button>
+      <span class="sep"></span>
+      <label title="Rename to task_variant[_version]_L1-5.json; unticked files keep their name"><input type="checkbox" id="lib-rename" checked> rename files</label>
+      <label id="lib-remove-l" title="The imported JSON files go to the trash (Undo brings them back). Images always stay."><input type="checkbox" id="lib-remove" checked> remove imported JSON from the folder</label>
+      <button class="primary" id="lib-move" disabled>Move selected…</button>
+      <button id="lib-delete" class="danger" disabled title="Move the selected files to the trash folder of this tool; Undo brings them back">Delete selected…</button>
+      <button id="lib-undo" title="Take back the last move or deletion">Undo</button>
+      <span class="muted" id="lib-selinfo"></span>
+    </div>
+    <div class="grp" id="lib-setrow"><span class="gl">Set</span>
+      <select id="lib-setfam" class="famsel" title="common = several models; techniques = an example of a method, whatever the model"></select>
+      <select id="lib-settask"></select>
+      <button id="lib-set" disabled title="Saved inside the workflow file; for images and the import folder it is written into the imported JSON">Apply to selected</button>
+      <span class="muted">for files the rules cannot place; empty = automatic again</span>
+    </div>
+    <div class="tablewrap">
+      <table id="lib-table"><thead><tr><th></th><th data-lk="name">Workflow</th><th data-lk="dir">Folder</th><th data-lk="status">State</th><th data-lk="target">New place</th><th data-lk="mtime">Modified</th><th data-lk="task">Task</th><th data-lk="complexity" title="Complexity 1-5">L</th><th data-lk="num_nodes">Nodes</th><th style="width:100%">Models</th></tr></thead><tbody id="lib-rows"></tbody></table>
+      <div id="lib-other"></div>
+    </div>
+  </div>
+  <div class="vgrip" id="lib-vgrip" title="Drag to change the width of the details panel"></div>
+  <aside class="detail" id="lib-detail"><span class="muted">Scan, then click a workflow to see its models and node packs.</span></aside>
+  </div>
+  <div class="subsec split" id="sub-wsources" hidden>
   <div class="panel" id="w-panel" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden">
     <div class="grp"><span class="gl">Scan</span>
       <button class="primary" id="w-scan">Scan</button>
@@ -403,6 +514,7 @@ header .spacer { flex: 1; }
   </div>
   <div class="vgrip" id="w-vgrip" title="Drag to change the width of the details panel"></div>
   <aside class="detail" id="w-detail"><span class="muted">Scan, then click a row to see the incoming commits and changed files.</span></aside>
+  </div>
 </section>
 <section id="tab-compare" class="tabsec" hidden>
   <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
@@ -432,9 +544,19 @@ header .spacer { flex: 1; }
     <button id="logissue" title="Open a prefilled GitHub issue with the end of this log; you can edit it before sending"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>report issue</button></div>
   <pre id="log"></pre>
 </div>
+<div id="wherepop" popover></div>
+<dialog id="diffdlg">
+  <form method="dialog">
+    <div style="padding:10px 16px;border-bottom:1px solid var(--line)"><b>Compare workflows</b> <span class="muted">nodes, values and links; layout is ignored</span></div>
+    <div class="grp" style="padding:6px 16px"><label><input type="checkbox" id="diff-text" checked> highlight text differences</label><span class="sep"></span><span id="diffchips" style="display:flex;flex-wrap:wrap;gap:4px"></span></div>
+    <div id="diffpick"></div>
+    <div id="diffbody"></div>
+    <div style="padding:8px 16px;display:flex;justify-content:flex-end;border-top:1px solid var(--line)"><button>Close</button></div>
+  </form>
+</dialog>
 <dialog id="setdlg">
   <form method="dialog" onsubmit="return false">
-    <div id="sethead"><b>Settings</b> <span class="muted">saved to config.json, wheel_sources.json and update_comfy_repos_config.json</span></div>
+    <div id="sethead"><b>Settings</b> <span class="muted">saved to config.json, wheel_sources.json, run_comfyui_flags_config.json and update_comfy_repos_config.json</span></div>
     <div id="setbody"></div>
     <div id="setfoot"><span id="setmsg" style="flex:1"></span><button type="button" id="setcancel">Cancel</button><button type="button" class="primary" id="setsave">Save</button></div>
   </form>
@@ -755,7 +877,7 @@ function render() {
     const p = plan(r);
     const inst = p.override ? `<span class="badge s-safe-deps" title="chosen by hand in the versions list">${esc(p.ver)} chosen</span>` : p.ver ? (p.risky ? `<span class="risk" title="No safe version found; this one conflicts with something">${esc(p.ver)} (risky)</span>` : esc(p.ver)) : "—";
     const was = r.was ? ` <span class="${r.side ? "risk" : "muted"}" title="${r.side ? "changed as a side effect of an install" : "updated"}">(was ${esc(r.was)})</span>` : "";
-    return `<tr class="${r.flash ? "flash" : r.side ? "side" : ""}"><td><input type="checkbox" data-n="${esc(r.name)}" ${selected.has(r.name) ? "checked" : ""}></td>
+    return `<tr class="${r.flash ? "flash" : r.side ? "side" : ""}"><td><input type="checkbox" title="Shift+click ticks a range; drag over the boxes to tick them, Alt+drag inverts them" data-n="${esc(r.name)}" ${selected.has(r.name) ? "checked" : ""}></td>
       <td class="mono">${esc(r.name)} <button class="link" data-ver="${esc(r.name)}" title="All versions of this package: pick any, check it, install it">versions</button></td><td class="mono">${esc(r.installed) || "—"}${was}${r.source ? ` <span class="muted" title="${esc(r.source)}">[wheel]</span>` : ""}</td><td class="mono">${r.wheel_update ? `${esc(r.wheel_update.version)} <span class="muted" title="${esc(r.wheel_update.filename)}">(wheel)</span>` : inst}</td><td class="mono muted">${esc(r.target) || "—"}${r.capped_by.length ? ` <span class="risk" title="Newest release ${esc(r.newest)} is held back by:\n${esc(r.capped_by.join("\n"))}">↓ ${esc(r.newest)}</span>` : ""}</td>
       <td><span class="badge s-${r.state}" title="${esc(sideTip(r))}">${LABEL[r.state] || r.state}</span>${hintBadge(r)}</td><td class="used">${used}</td><td class="issue k-${r.issue_kind || "warn"}">${issueHtml(r)}</td>
       <td>${held ? `<button class="link" data-a="unhold" data-n="${esc(r.name)}">unhold</button>` : `<button class="link" data-a="hold" data-n="${esc(r.name)}">hold</button>`}
@@ -1193,9 +1315,9 @@ $("selnone").onclick = () => { selected.clear(); render(); };
 document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; render(); });
 
 // ---- tabs
-document.querySelectorAll("nav button").forEach(b => b.insertAdjacentHTML("beforeend", '<span class="tn"></span><span class="tp"><i></i></span>'));
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+document.querySelectorAll("header nav button").forEach(b => b.insertAdjacentHTML("beforeend", '<span class="tn"></span><span class="tp"><i></i></span>'));
+document.querySelectorAll("header nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("header nav button").forEach(x => x.classList.toggle("on", x === b));
   b.classList.remove("done");
   document.querySelectorAll(".tabsec").forEach(sec => sec.hidden = sec.id !== "tab-" + b.dataset.tab);
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
@@ -1412,7 +1534,7 @@ function rRender() {
     const fork = r.fork ? ` <span class="badge s-partial" title="Compared with ${esc(r.upstream)}; ↑ are your patches">fork</span>` : "";
     const dirty = r.dirty ? `<span class="risk" title="${esc(r.dirty_lines.join("\n"))}">${r.dirty} file(s)</span>` : '<span class="muted">—</span>';
     const date = r.last_date ? r.last_date.slice(0, 10) : "";
-    return `<tr data-p="${esc(r.path)}" class="${r.flash ? "flash" : rPicked === r.path ? "sel" : ""}"><td><input type="checkbox" data-p="${esc(r.path)}" ${rSel.has(r.path) ? "checked" : ""}></td>
+    return `<tr data-p="${esc(r.path)}" class="${r.flash ? "flash" : rPicked === r.path ? "sel" : ""}"><td><input type="checkbox" title="Shift+click ticks a range; drag over the boxes to tick them, Alt+drag inverts them" data-p="${esc(r.path)}" ${rSel.has(r.path) ? "checked" : ""}></td>
       <td class="mono">${name}${fork}${r.disabled ? ' <span class="muted">(disabled)</span>' : ""}</td>${kind === "nodes" ? `<td>${nodeTags(r.name).map(t => `<button class="tag" data-tag="${esc(t)}" title="Show only nodes with this tag">${esc(t)}</button>`).join("")}</td>` : ""}${kind === "nodes" ? branchCell(r) : `<td class="mono">${esc(r.branch)}</td>`}
       <td><span class="badge s-${r.state}" title="${esc(r.error)}">${RLABEL[r.state] || r.state}</span>${r.fix_refs && r.fix_refs.length ? ` <button class="link" data-fix="${esc(r.path)}" title="Repair the local branch refs that block the fetch">fix…</button>` : ""}</td>
       <td class="mono">${r.behind ? "↓" + r.behind : ""} ${r.ahead ? "↑" + r.ahead : ""}</td><td>${dirty}</td>
@@ -1634,7 +1756,7 @@ function nRender() {
   if (!nodes) return;
   const rows = nVisible();
   $("n-count").textContent = `${rows.length} of ${nodes.rows.length}`;
-  $("n-rows").innerHTML = rows.map(r => `<tr><td><input type="checkbox" data-n="${esc(r.name)}" ${nSel.has(r.name) ? "checked" : ""}></td>
+  $("n-rows").innerHTML = rows.map(r => `<tr><td><input type="checkbox" title="Shift+click ticks a range; drag over the boxes to tick them, Alt+drag inverts them" data-n="${esc(r.name)}" ${nSel.has(r.name) ? "checked" : ""}></td>
     <td class="mono">${r.web_url ? `<a href="${esc(r.web_url)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${r.in_repo ? "" : ' <span class="muted">(not in repo)</span>'}</td><td><span class="badge s-${r.kind}">${r.kind}</span></td>
     <td class="mono muted" title="${r.added ? new Date(r.added * 1000).toLocaleString() : ""}">${r.added ? new Date(r.added * 1000).toLocaleDateString("sv") : "—"}</td>
     <td>${r.tags.map(t => `<button class="tag" data-tag="${esc(t)}" title="Show only nodes with this tag">${esc(t)}</button>`).join("")}</td><td class="muted trunc" title="${esc(r.target)}">${esc(r.target)}</td></tr>`).join("");
@@ -1732,6 +1854,531 @@ document.querySelectorAll("button[data-sub]").forEach(b => b.onclick = () => {
   $("sub-git").hidden = links; $("sub-links").hidden = !links;
   if (links) nRender();
 });
+
+// ---- workflow library
+document.querySelectorAll("button[data-wsub]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("button[data-wsub]").forEach(x => x.classList.toggle("on", x === b));
+  $("sub-wlibrary").hidden = b.dataset.wsub !== "library"; $("sub-wsources").hidden = b.dataset.wsub !== "sources";
+});
+const LSTATES = ["move", "new", "review", "ok", "have", "protected", "error"];
+const LLABEL = {move: "misplaced", new: "new", review: "needs review", ok: "in place", have: "already have", protected: "protected", error: "not readable"};
+const L_LIMIT = 1000;  // table rows drawn at once; filters narrow the rest
+const libScans = {};  // the last result per source
+const libSource = () => $("lib-source").value;
+let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
+const libFilter = {folder: "", model: "", pack: "", level: "", month: "", copies: ""};
+const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
+const libAbs = rel => lib.root.replace(/[\\/]+$/, "") + "\\" + rel.replaceAll("/", "\\");
+const day = s => s ? new Date(s * 1000).toLocaleDateString("sv") : "";
+const baseName = f => f.split("/").pop();
+const modelKey = f => baseName(f).toLowerCase();  // authors keep the same file in different subfolders
+const mainModels = r => r.models.filter(m => m.kind === "diffusion");
+
+function libVisible() {
+  const q = $("lib-search").value.trim().toLowerCase(), fam = $("lib-family").value, task = $("lib-task").value, domain = $("lib-domain").value;
+  const kind = $("lib-kind").value;
+  const changes = $("lib-changes").checked && $("lib-view").value === "table";
+  const rows = lib.rows.filter(r => libActive.has(r.status) && (!changes || libTarget(r)) && (!kind || r.image === (kind === "image"))
+    && (!libFilter.folder || (libFilter.folder === "/" ? !r.dir : r.path.startsWith(libFilter.folder + "/"))) && (!libFilter.model || r.models.some(m => modelKey(m.file) === libFilter.model))
+    && (!libFilter.pack || r.packs.includes(libFilter.pack)) && (!fam || (fam === "?" ? !r.families.length && !r.error : r.families.includes(fam)))
+    && (!task || r.task === task) && (!domain || r.domain === domain)
+    && (!libFilter.level || String(r.complexity) === libFilter.level) && (!libFilter.month || day(r.mtime).startsWith(libFilter.month)) && (!libFilter.copies || !r.alias)
+    && (!q || [r.path, ...r.models.map(m => m.file), ...r.packs].join("\n").toLowerCase().includes(q)));
+  const key = r => libSort === "status" ? LSTATES.indexOf(r.status) : libSort === "target" ? libTarget(r) : r[libSort];
+  return rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * libDir || a.path.localeCompare(b.path));
+}
+
+// a <select> rather than a <datalist>: the browser draws a datalist very loosely and cannot be told otherwise
+function famOptions(picked, first) {
+  const names = [...new Set(["api", "common", "techniques", picked, ...lib.families, ...lib.rows.flatMap(r => r.families)])].filter(Boolean).sort();
+  return `<option value="">${first}</option><option value="+">new family…</option>` + names.map(f => `<option ${f === picked ? "selected" : ""}>${esc(f)}</option>`).join("");
+}
+document.addEventListener("change", e => {
+  if (!e.target.matches(".famsel") || e.target.value !== "+") return;
+  const name = (prompt("New family: lower case letters, digits, _ . -") || "").trim();
+  if (name) e.target.add(new Option(name, name));
+  e.target.value = name;
+});
+
+function libOptions() {
+  const fill = (id, all, values, extra = "") => {
+    const keep = $(id).value, counts = {};
+    values.forEach(v => { if (v) counts[v] = (counts[v] || 0) + 1; });
+    $(id).innerHTML = `<option value="">${all}</option>${extra}` + Object.keys(counts).sort().map(v => `<option value="${esc(v)}">${esc(v)} (${counts[v]})</option>`).join("");
+    if ([...$(id).options].some(o => o.value === keep)) $(id).value = keep;
+  };
+  fill("lib-family", "all model families", lib.rows.flatMap(r => r.families), '<option value="?">unknown family</option>');
+  fill("lib-task", "all tasks", lib.rows.map(r => r.task));
+  fill("lib-domain", "all domains", lib.rows.map(r => r.domain));
+  $("lib-setfam").innerHTML = famOptions($("lib-setfam").value, "family: automatic");
+  const task = $("lib-settask").value;
+  $("lib-settask").innerHTML = '<option value="">task: automatic</option>' + lib.tasks.map(t => `<option ${t === task ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const states = {};
+  lib.rows.forEach(r => states[r.status] = (states[r.status] || 0) + 1);
+  $("lib-chips").innerHTML = LSTATES.filter(s => states[s]).map(s => `<span class="chip ${libActive.has(s) ? "on" : ""}" data-s="${s}">${LLABEL[s]} ${states[s]}</span>`).join(" ");
+  $("lib-chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const s = c.dataset.s; libActive.has(s) ? libActive.delete(s) : libActive.add(s); c.classList.toggle("on"); libRender(); });
+}
+
+function libTree() {
+  const counts = new Map();
+  lib.rows.forEach(r => { const parts = r.dir ? r.dir.split("/") : []; parts.forEach((_, i) => { const d = parts.slice(0, i + 1).join("/"); counts.set(d, (counts.get(d) || 0) + 1); }); });
+  const open = d => { const up = d.split("/").slice(0, -1).join("/"); return !up || libFilter.folder === up || libFilter.folder.startsWith(up + "/"); };  // top folders, plus the children of the chosen branch
+  const loose = lib.rows.filter(r => !r.dir).length;  // "/" = the files that lie in no folder
+  $("lib-tree").innerHTML = [["", lib.rows.length], ...(loose ? [["/", loose]] : []), ...[...counts].sort((a, b) => a[0].localeCompare(b[0])).filter(([d]) => open(d))]
+    .map(([d, n]) => `<div data-d="${esc(d)}" class="${libFilter.folder === d ? "on" : ""}" style="padding-left:${6 + 14 * (d && d !== "/" ? d.split("/").length - 1 : 0)}px" title="${esc(d === "/" ? "workflows that lie in no folder" : d)}"><span>${d === "/" ? "<i>root folder only</i>" : d ? esc(baseName(d)) : "<b>all workflows</b>"}</span><span class="muted">${n}</span></div>`).join("");
+  $("lib-tree").querySelectorAll("[data-d]").forEach(x => x.onclick = () => { libFilter.folder = x.dataset.d; libTree(); libRender(); });
+}
+
+const TAG_LIMIT = 6;  // base model chips per row; the rest are counted, the details panel lists all
+function libTags(r) {
+  const fam = r.families.map(f => `<button class="tag fam" data-fam="${esc(f)}" title="family, found by ${esc(r.family_source)}"${r.used_families.includes(f) ? "" : ' style="opacity:.6"'}>${esc(f)}</button>`).join("");
+  const base = [...mainModels(r)].sort((a, b) => b.active - a.active);
+  const models = base.slice(0, TAG_LIMIT).map(m => `<button class="tag" data-model="${esc(m.file)}" title="${esc(m.file)}${m.active ? "" : " (switched off)"}"${m.active ? "" : ' style="opacity:.55"'}>${esc(baseName(m.file).replace(/\.\w+$/, ""))}</button>`).join("");
+  const more = base.length > TAG_LIMIT ? `<span class="muted" title="${esc(base.slice(TAG_LIMIT).map(m => m.file).join("\n"))}">+${base.length - TAG_LIMIT} models </span>` : "";
+  const loras = r.models.filter(m => m.kind === "lora");
+  return fam + models + more + (loras.length ? `<span class="muted" title="${esc(loras.map(m => m.file).join("\n"))}">+${loras.length} LoRA</span>` : "");
+}
+
+function libSetModel(file) { libFilter.model = modelKey(file); $("lib-view").value = "table"; libRender(); }
+
+function libRender() {
+  if (!lib) return;
+  const rows = libVisible(), view = $("lib-view").value;
+  $("lib-count").textContent = `${rows.length} of ${lib.rows.length}` + (view === "table" && rows.length > L_LIMIT ? `, first ${L_LIMIT} shown` : "");
+  $("lib-active").innerHTML = ["model", "pack", "level", "month", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
+  $("lib-active").querySelectorAll("[data-clear]").forEach(c => c.onclick = () => { libFilter[c.dataset.clear] = ""; libRender(); });
+  $("lib-table").hidden = view !== "table"; $("lib-other").hidden = view === "table";
+  $("lib-selmove").hidden = $("lib-changes-l").hidden = view !== "table";
+  $("lib-selvis").hidden = view !== "table" && view !== "trash";
+  $("lib-setrow").hidden = view === "trash" || view === "dups";
+  $("lib-move").hidden = view === "dups";
+  $("lib-rename").parentElement.hidden = view === "dups" || view === "trash";
+  $("lib-remove-l").hidden = libSource() !== "import" || view === "dups" || view === "trash";
+  $("lib-move").textContent = view === "trash" ? "Restore selected…" : libSource() === "import" ? "Import selected…" : "Move selected…";
+  if (view === "stats") libStats(rows);
+  else if (view === "dups") libDups(rows);
+  else if (view === "trash") libTrash();
+  else {
+    markSort("#lib-table th[data-lk]", "lk", libSort, libDir);
+    $("lib-rows").innerHTML = rows.slice(0, L_LIMIT).map(r => `<tr data-p="${esc(r.path)}" class="${libPicked === r.path ? "sel" : ""}"><td>${libBox(r)}</td>
+      <td class="mono name" title="${esc(r.path)}">${r.image ? '<span class="tag" title="a workflow stored in an image">image</span>' : ""}${esc(r.name)}</td><td class="mono muted path" title="${esc(r.dir)}">${esc(r.dir)}</td>
+      <td><span class="badge s-${r.status}" title="${esc(r.error)}">${LLABEL[r.status]}</span></td>
+      ${libPlace(r)}<td class="muted">${day(r.mtime)}</td>
+      <td>${esc(r.task)}</td><td>${r.complexity || ""}</td><td>${r.num_nodes || ""}</td><td class="tags">${libTags(r)}</td></tr>`).join("");
+    $("lib-rows").querySelectorAll("tr").forEach(tr => {
+      tr.onclick = () => libPick(tr.dataset.p);
+    });
+    libWireBoxes($("lib-rows"));
+    $("lib-rows").querySelectorAll("[data-model]").forEach(b => b.onclick = e => { e.stopPropagation(); libSetModel(b.dataset.model); });
+    $("lib-rows").querySelectorAll("[data-fam]").forEach(b => b.onclick = e => { e.stopPropagation(); $("lib-family").value = b.dataset.fam; libRender(); });
+  }
+  libUpdateSel();
+}
+
+const libPlace = r => r.twin && !libTarget(r) ? `<td class="mono path muted" title="same workflow as ${esc(r.twin.path)}">= ${esc(r.twin.path)}</td>` : `<td class="mono path" title="${esc(libTarget(r))}">${esc(libTarget(r))}</td>`;
+const libBox = r => `<input type="checkbox" data-sel-p="${esc(r.path)}" ${libSel.has(r.path) ? "checked" : ""}${r.locked ? ' disabled title="protected: it is only listed"' : ' title="Shift+click ticks a range; drag over the boxes to tick them, Alt+drag inverts them"'}>`;
+function libWireBoxes(root) {
+  root.querySelectorAll("input[data-sel-p]").forEach(cb => { cb.onclick = e => e.stopPropagation(); cb.onchange = () => { cb.checked ? libSel.add(cb.dataset.selP) : libSel.delete(cb.dataset.selP); libUpdateSel(); }; });
+}
+const ICON_GITHUB = '<svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
+// whether a model file or a node pack of a workflow is here; a click shows where, and where to look for it
+const WHERE = {have: ["✓", "on disk"], similar: ["≈", "something similar is on disk"], missing: ["", "not on disk"]};
+const PACK_WHERE = {installed: ["have", "installed"], missing: ["missing", "not downloaded"]};  // else: only in node storage
+const packWhere = id => PACK_WHERE[lib.packs[id].state] || ["similar", "in node storage, not linked into custom_nodes"];
+const whereButton = (state, attr, hint) => `<button type="button" class="where w-${state}" ${attr} title="${hint}. Click for details and links">${WHERE[state][0] || ICON_SEARCH}</button>`;
+function whereIcon(file) {
+  const state = lib.local[modelKey(file)]?.state || "missing";
+  return whereButton(state, `data-where="${esc(file)}"`, WHERE[state][1]);
+}
+const packIcon = id => whereButton(packWhere(id)[0], `data-pack="${esc(id)}"`, packWhere(id)[1]);
+const WHERE_HINT = '<div class="muted wherehint">✓ you have it · ≈ partly · magnifier: not found. Click the icon for details and links.</div>';
+const popLink = (url, title, icon, cls = "") => `<a class="plink ${cls}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc(title)}">${icon}</a>`;
+function popShow(button, name, hint, body) {
+  const pop = $("wherepop");
+  pop.innerHTML = `<b style="overflow-wrap:anywhere">${esc(name)}</b><div class="muted">${esc(hint)}</div>${body}`;
+  pop.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "copied"; });
+  pop.showPopover();
+  const at = button.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(at.left, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = (at.bottom + 4 + pop.offsetHeight > innerHeight ? Math.max(8, at.top - pop.offsetHeight - 4) : at.bottom + 4) + "px";
+}
+// the pack in the Comfy registry (not every pack is registered), its GitHub repository or a GitHub search for it, and a web search
+function packShow(button) {
+  const id = button.dataset.pack, p = lib.packs[id], q = encodeURIComponent(id);
+  const github = p.repo ? popLink(p.repo, p.repo, ICON_GITHUB) : popLink("https://github.com/search?type=repositories&q=" + q, "Repository unknown: search GitHub", ICON_GITHUB, "guess");
+  popShow(button, id, packWhere(id)[1], `<div class="wsearch">Open: ${popLink(p.registry, "Comfy registry", '<img src="/ico/run_comfyui.ico" alt="registry">')}${github}${popLink("https://www.google.com/search?q=" + q + "+ComfyUI", "Search the web", ICON_SEARCH)}</div>`);
+}
+function whereShow(button) {
+  const name = baseName(button.dataset.where), hit = lib.local[modelKey(name)];
+  const q = encodeURIComponent(name.replace(/\.(safetensors|gguf|ckpt|pth?|sft|bin|onnx)$/i, ""));
+  popShow(button, name, hit ? hit.hint : "not found in the model folders",
+    (hit ? hit.files.map(f => `<div class="wpath mono"><span>${esc(f)}</span><button type="button" class="link" data-copy="${esc(f)}">copy</button></div>`).join("") : "")
+    + `<div class="wsearch">Search: ${popLink("https://civitai.com/search/models?query=" + q, "Search Civitai", ICON_CIVITAI)}${popLink("https://huggingface.co/models?search=" + q, "Search Hugging Face", "🤗")}${popLink("https://www.google.com/search?q=" + q, "Search the web", ICON_SEARCH)}</div>`);
+}
+document.addEventListener("click", e => {  // before the rows the icons sit in take the click
+  const button = e.target.closest("[data-where], [data-pack]");
+  if (!button) return;
+  e.stopPropagation(); e.preventDefault(); (button.dataset.pack ? packShow : whereShow)(button);
+}, true);
+const ICON_CIVITAI = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="#228be6" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 1.2 14 4.6v6.8L8 14.8 2 11.4V4.6z"/><path d="M10.4 6.4 8 5 5.4 6.5v3L8 11l2.4-1.4"/></svg>';
+const ICON_SEARCH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>';
+// statistics of what the filters leave; a click on a row narrows the table to it
+const STAT_ROWS = 8, DONUT_MAX = 6;
+const LCOLOR = {move: "var(--info)", new: "var(--accent)", review: "var(--warn)", ok: "var(--ok)", have: "var(--s5)", protected: "var(--muted)", error: "var(--bad)"};
+const statOpen = new Set();  // cards showing their whole list
+function libStats(rows) {
+  rows = rows.filter(r => !r.alias);
+  const count = lists => {
+    const counts = new Map();
+    lists.forEach(list => new Set(list).forEach(v => { if (v) counts.set(v, (counts.get(v) || 0) + 1); }));
+    return [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+  };
+  const shortName = v => baseName(String(v)).replace(/\.(safetensors|gguf|ckpt|pth?|sft|bin|onnx)$/i, "");
+  const box = (title, head, body) => `<div class="scard" data-card="${title}"><h3>${title}<span class="muted">${head}</span></h3>${body}</div>`;
+  const row = (v, n, apply, label, mark, tail) => `<div class="srowb" data-apply="${apply}" data-v="${esc(v)}" title="${esc(v)}: ${n} workflow(s)">${mark}${apply === "model" ? whereIcon(v) : apply === "pack" ? packIcon(v) : ""}<span class="sname">${esc(label)}</span>${tail}<span class="snum">${n}</span></div>`;
+  // a few values make a donut, longer lists ranked bars
+  const card = (title, best, apply, {label = shortName, color, head = best.length, total = false} = {}) => {
+    if (!best.length) return "";
+    if (best.length > 1 && best.length <= DONUT_MAX) {
+      const sum = best.reduce((a, [, n]) => a + n, 0), colors = best.map(([v], i) => v === "unknown" ? "var(--muted)" : color ? color(v) : `var(--s${i + 1})`);
+      let from = 0;
+      const slices = best.map(([v, n], i) => {
+        const size = 100 * n / sum, arc = Math.max(.5, size - .8), at = 25 - from;  // .8 is the gap between slices; 25 starts at the top
+        from += size;
+        return `<circle cx="21" cy="21" r="15.9155" stroke="${colors[i]}" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${at}" data-apply="${apply}" data-v="${esc(v)}"><title>${esc(label(v))}: ${n} workflow(s)</title></circle>`;
+      }).join("");
+      return box(title, head, `<div class="donut"><svg viewBox="0 0 42 42">${slices}${total ? `<text x="21" y="24">${sum}</text>` : ""}</svg><div>`
+        + best.map(([v, n], i) => row(v, n, apply, label(v), `<i class="sdot" style="background:${colors[i]}"></i>`, "")).join("") + "</div></div>");
+    }
+    const open = statOpen.has(title), max = Math.max(...best.map(([, n]) => n));
+    return box(title, head, (open ? best : best.slice(0, STAT_ROWS)).map(([v, n]) => row(v, n, apply, label(v), "", `<span class="strack"><i style="width:${Math.max(2, 100 * n / max)}%"></i></span>`)).join("")
+      + (best.length > STAT_ROWS ? `<button type="button" class="link" data-more="${title}">${open ? "show less" : `show all ${head}`}</button>` : ""));
+  };
+  // values with a natural order
+  const columns = (title, items, apply, every) => {
+    const max = Math.max(...items.map(x => x.n));
+    return max ? box(title, "", `<div class="cols">` + items.map(x => `<div class="col" data-apply="${apply}" data-v="${x.v}" title="${esc(x.title)}: ${x.n} workflow(s)"><em>${every || x.n === max ? x.n : ""}</em><i style="height:${x.n ? Math.max(2, 74 * x.n / max) : 0}px"></i><span>${x.label}</span></div>`).join("") + "</div>") : "";
+  };
+  const models = kind => count(rows.map(r => r.models.filter(m => m.kind === kind).map(m => modelKey(m.file))));
+  const good = rows.filter(r => !r.error), families = count(good.map(r => r.families.length ? r.families : ["unknown"])), base = models("diffusion");
+  const known = families.filter(([f]) => f !== "unknown").length, unreadable = rows.filter(r => r.status === "error").length;
+  const packs = count(rows.map(r => r.packs)), missing = packs.filter(([id]) => lib.packs[id].state === "missing");
+  const levels = [1, 2, 3, 4, 5].map(l => ({v: l, n: good.filter(r => r.complexity === l).length, label: "L" + l, title: "complexity " + l}));
+  const perMonth = new Map(count(good.map(r => [day(r.mtime).slice(0, 7)])));
+  const last = [...perMonth.keys()].sort().pop();
+  const months = !last ? [] : Array.from({length: 12}, (_, i) => {
+    const d = new Date(+last.slice(0, 4), +last.slice(5) - 12 + i, 1), v = d.toLocaleDateString("sv").slice(0, 7);
+    return {v, n: perMonth.get(v) || 0, label: d.toLocaleDateString("en", {month: "short"}), title: d.toLocaleDateString("en", {month: "long", year: "numeric"})};
+  });
+  const tile = (n, label, go = "") => `<button type="button" class="tile" data-go="${go}" ${go && n ? "" : "disabled"}><b>${n.toLocaleString("en")}</b><span>${label}</span></button>`;
+  $("lib-other").className = "stats";
+  $("lib-other").innerHTML = `<div class="tiles">${tile(rows.length - unreadable, "workflows", "good")}${tile(unreadable, "not readable", "error")}${tile(known, "model families", "Model families")}${tile(base.length, "base model files", "Base models")}${tile(packs.length, "node packs", "Custom node packs")}${tile(missing.length, "packs not downloaded", "Node packs not downloaded")}</div>${WHERE_HINT}<div class="cards">`
+    + card("Model families", families, "family", {head: known, label: v => v === "unknown" ? "unknown family" : v}) + card("Tasks", count(good.map(r => [r.task])), "task")
+    + card("Domains", count(good.map(r => [r.domain])), "domain", {total: true})
+    + card("State", count(good.map(r => [r.status])), "status", {total: true, label: v => LLABEL[v], color: v => LCOLOR[v]})
+    + card("Stored as", count(good.map(r => [r.image ? "image" : "json"])), "kind", {total: true, label: v => v === "image" ? "image" : "JSON"})
+    + columns("Complexity", levels, "level", true) + columns("Modified, last 12 months", months, "month", false)
+    + card("Base models", base, "model") + card("LoRAs", models("lora"), "model") + card("ControlNets", models("controlnet"), "model")
+    + card("VAEs", models("vae"), "model") + card("Text encoders", models("text_encoder"), "model") + card("Upscalers", models("upscaler"), "model")
+    + card("Node packs not downloaded", missing, "pack") + card("Custom node packs", packs, "pack") + "</div>";
+  // the table opens what was counted: without the images whose workflow a JSON file already holds
+  const showTable = () => { libFilter.copies = lib.rows.some(r => r.alias) ? "hidden" : ""; $("lib-view").value = "table"; libOptions(); libRender(); };
+  $("lib-other").querySelectorAll("[data-more]").forEach(b => b.onclick = () => { statOpen.has(b.dataset.more) ? statOpen.delete(b.dataset.more) : statOpen.add(b.dataset.more); libStats(libVisible()); });
+  // a tile of files opens them in the table, a tile of values opens the whole list of its card
+  $("lib-other").querySelectorAll("button[data-go]").forEach(b => b.onclick = () => {
+    const go = b.dataset.go;
+    if (go === "good" || go === "error") { libActive = new Set(LSTATES.filter(s => (s === "error") === (go === "error"))); return showTable(); }
+    statOpen.add(go); libStats(libVisible());
+    const found = $("lib-other").querySelector(`[data-card="${go}"]`);
+    found.scrollIntoView({block: "nearest"}); found.classList.add("flash"); setTimeout(() => found.classList.remove("flash"), 1500);
+  });
+  $("lib-other").querySelectorAll("[data-apply]").forEach(x => x.onclick = () => {
+    const kind = x.dataset.apply, v = x.dataset.v;
+    if (kind === "model") libFilter.model = modelKey(v);
+    else if (kind === "status") libActive = new Set([v]);
+    else if (kind in libFilter) libFilter[kind] = v;
+    else $("lib-" + kind).value = kind === "family" && v === "unknown" ? "?" : v;
+    libActive.delete("error");  // the cards count readable workflows
+    showTable();
+  });
+}
+
+const DUP_LIMIT = 200;  // groups drawn at once; the bulk marking covers all of them
+const dupMarks = new Set();  // to be deleted; kept apart from the table selection, which also serves moving
+const dupMark = r => `<button type="button" class="xmark ${dupMarks.has(r.path) ? "on" : ""}" data-x="${esc(r.path)}" title="${r.locked ? "protected: it is only listed" : dupMarks.has(r.path) ? "will be deleted; click to keep it" : "mark for deletion"}"${r.locked ? " disabled" : ""}>✕</button>`;
+function dupWireMarks(root, after = () => {}) {
+  root.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { const x = b.dataset.x; dupMarks.has(x) ? dupMarks.delete(x) : dupMarks.add(x); libRender(); after(); });
+}
+let dupKeep = "newest", dupKind = "", dupActionable = true;
+// newest first: by the version in the file names when every copy has one, else by date
+function dupSorted(group, byPath) {
+  const list = group.paths.map(p => byPath.get(p)), versions = list.every(r => r.version);
+  return list.sort((a, b) => (versions ? cmpVer(b.version, a.version) : 0) || b.mtime - a.mtime);
+}
+// the copy that stays, and the others that may be deleted
+function dupSplit(list) {
+  const keeper = dupKeep === "oldest" ? list[list.length - 1] : dupKeep === "original" ? list.find(r => r.locked) || list[0] : list[0];
+  return {keeper, extra: list.filter(r => r !== keeper && !r.locked)};
+}
+
+// what the others are compared with: the copy that stays, the keeper unless it is marked for deletion
+const dupBase = list => { const {keeper} = dupSplit(list); return [keeper, ...list].find(r => !dupMarks.has(r.path)) || keeper; };
+
+function libDups(rows) {
+  const shown = new Set(rows.map(r => r.path)), byPath = new Map(lib.rows.map(r => [r.path, r]));
+  const groups = lib.duplicates.filter(g => g.paths.some(p => shown.has(p))).map(g => ({kind: g.kind, list: dupSorted(g, byPath)}))
+    .filter(g => (!dupKind || g.kind === dupKind) && (!dupActionable || dupSplit(g.list).extra.length));
+  const bulk = groups.filter(g => g.kind === "exact").flatMap(g => dupSplit(g.list).extra);
+  const option = (value, now, text) => `<option value="${value}" ${value === now ? "selected" : ""}>${text}</option>`;
+  $("lib-other").className = "";
+  $("lib-other").innerHTML = `<div class="dup dbar"><label>keep <select id="dup-keep">${option("newest", dupKeep, "the newest copy")}${option("oldest", dupKeep, "the oldest copy")}${option("original", dupKeep, "the protected original, else the newest")}</select></label>
+      <button type="button" class="primary" id="dup-all" ${bulk.length ? "" : "disabled"}>Mark all ${bulk.length} redundant exact copies</button>
+      <label><select id="dup-kind">${option("", dupKind, "exact and similar")}${option("exact", dupKind, "exact only")}${option("similar", dupKind, "similar only")}</select></label>
+      <label title="Hide groups in which no file may be deleted with this choice"><input type="checkbox" id="dup-act" ${dupActionable ? "checked" : ""}> only groups with something to delete</label>
+      <span class="muted">${groups.length} group(s)${groups.length > DUP_LIMIT ? `, first ${DUP_LIMIT} shown` : ""}</span></div>`
+    + groups.slice(0, DUP_LIMIT).map((g, i) => {
+      const base = dupBase(g.list);
+      return `<div class="dup"><span class="badge ${g.kind === "exact" ? "s-error" : "s-review"}" title="${g.kind === "exact" ? "same nodes, values and links; layout and notes may differ" : "same base models, almost the same nodes"}">${g.kind}</span> <button type="button" class="link" data-group="${i}">mark redundant</button>`
+        + g.list.map((r, n) => `<div class="drow ${dupMarks.has(r.path) ? "doomed" : ""}">${dupMark(r)}<a data-p="${esc(r.path)}">${esc(r.path)}</a>${r.locked ? '<span class="badge s-protected">protected</span>' : ""}<span class="muted">${day(r.mtime)} · ${r.num_nodes} nodes · ${(r.size / 1024).toFixed(0)} KB</span><span class="dact">${r === base ? (dupMarks.has(r.path) ? "" : '<span class="ok-txt">✓ keep</span>') : `<button type="button" class="link" data-diff="${i}:${n}" title="compare with ${esc(base.path)}">compare</button>`}</span></div>`).join("") + "</div>";
+    }).join("");
+  $("dup-keep").onchange = e => { dupKeep = e.target.value; dupMarks.clear(); libRender(); };
+  $("dup-kind").onchange = e => { dupKind = e.target.value; libRender(); };
+  $("dup-act").onchange = e => { dupActionable = e.target.checked; libRender(); };
+  $("dup-all").onclick = () => { bulk.forEach(r => dupMarks.add(r.path)); libRender(); };
+  $("lib-other").querySelectorAll("a[data-p]").forEach(a => a.onclick = () => libPick(a.dataset.p));
+  $("lib-other").querySelectorAll("[data-group]").forEach(b => b.onclick = () => { dupSplit(groups[+b.dataset.group].list).extra.forEach(r => dupMarks.add(r.path)); libRender(); });
+  $("lib-other").querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { const [i, n] = b.dataset.diff.split(":").map(Number); libDiff(dupBase(groups[i].list).path, groups[i].list[n].path); });
+  dupWireMarks($("lib-other"));
+}
+
+const trashSel = new Set();
+let trashFiles = [];
+const trashShown = () => { const q = $("lib-search").value.trim().toLowerCase(); return trashFiles.filter(f => !q || f.path.toLowerCase().includes(q)); };
+const trashRestore = ids => libChange(`Restore ${ids.length} workflow(s) to where they were?`, "Workflows restored", "restore", {ids});
+const trashPurge = ids => libChange(`Delete ${ids.length} workflow(s) for good? This cannot be undone.`, "Removed from trash", "purge", {ids});
+async function libTrash() {
+  const box = $("lib-other");
+  box.className = "";
+  try { trashFiles = (await api("/api/library_trash", {})).files; } catch (e) { box.innerHTML = `<div class="dup bad">${esc(e.message)}</div>`; return; }
+  if ($("lib-view").value !== "trash") return;
+  [...trashSel].forEach(id => { if (!trashFiles.some(f => f.id === id)) trashSel.delete(id); });
+  const shown = trashShown();
+  $("lib-count").textContent = `${shown.length} of ${trashFiles.length} deleted`;
+  box.innerHTML = shown.map(f => `<div class="dup drow trow ${libPicked === f.id ? "sel" : ""}" data-tid="${esc(f.id)}"><input type="checkbox" title="Shift+click ticks a range; drag over the boxes to tick them, Alt+drag inverts them" data-tr="${esc(f.id)}" ${trashSel.has(f.id) ? "checked" : ""}><span class="mono" style="flex:1;overflow-wrap:anywhere" title="${esc(f.root)}">${esc(f.path)}</span><span class="muted">deleted ${new Date(f.deleted * 1000).toLocaleString("sv")} · ${(f.size / 1024).toFixed(0)} KB</span></div>`).join("")
+    || `<div class="dup muted">${trashFiles.length ? "Nothing matches the search." : "The trash is empty."}</div>`;
+  box.querySelectorAll("[data-tid]").forEach(row => row.onclick = () => libPick(row.dataset.tid, trashFiles.find(f => f.id === row.dataset.tid)));
+  box.querySelectorAll("[data-tr]").forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => { c.checked ? trashSel.add(c.dataset.tr) : trashSel.delete(c.dataset.tr); libUpdateSel(); }; });
+  libUpdateSel();
+}
+
+// word level difference of two texts as marked up HTML: [first, second]
+function textDiff(x, y) {
+  const split = s => s.match(/[\p{L}\p{N}_]+|\s+|./gsu) || [];
+  const a = split(x), b = split(y);
+  let head = 0, tail = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const n = a.length - head - tail, m = b.length - head - tail, same = [new Set(), new Set()];
+  if (n * m <= 4e6) {  // longest common subsequence of the differing middle; huge rewrites are marked as a whole
+    const len = new Uint32Array((n + 1) * (m + 1)), at = (i, j) => i * (m + 1) + j;
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) len[at(i, j)] = a[head + i] === b[head + j] ? len[at(i + 1, j + 1)] + 1 : Math.max(len[at(i + 1, j)], len[at(i, j + 1)]);
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (a[head + i] === b[head + j]) { same[0].add(head + i++); same[1].add(head + j++); }
+      else if (len[at(i + 1, j)] >= len[at(i, j + 1)]) i++; else j++;
+    }
+  }
+  return [a, b].map((tokens, side) => {
+    let out = "", run = "";
+    const flush = () => { if (run) out += `<mark class="${side ? "madd" : "mdel"}">${esc(run)}</mark>`; run = ""; };
+    const kept = i => i < head || i >= tokens.length - tail || same[side].has(i);
+    tokens.forEach((t, i) => { if (kept(i) && !(run && !t.trim() && i + 1 < tokens.length && !kept(i + 1))) { flush(); out += esc(t); } else run += t; });  // one mark across the spaces of a changed phrase
+    flush();
+    return out;
+  });
+}
+
+let diffData = null;
+const diffTypes = new Set();  // node types picked in the chips; none = all
+function diffRender() {
+  const d = diffData, all = [...d.changed, ...d.only_first, ...d.only_second], counts = {};
+  all.forEach(n => counts[n.type] = (counts[n.type] || 0) + 1);
+  const pick = list => list.filter(n => !diffTypes.size || diffTypes.has(n.type));
+  const marked = $("diff-text").checked;
+  $("diffchips").innerHTML = Object.keys(counts).sort().map(t => `<span class="chip ${diffTypes.has(t) ? "on" : ""}" data-t="${esc(t)}">${esc(t)} ${counts[t]}</span>`).join(" ");
+  $("diffchips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const t = c.dataset.t; diffTypes.has(t) ? diffTypes.delete(t) : diffTypes.add(t); diffRender(); });
+  const nodes = (title, list) => list.length ? `<h3>Only in the ${title} (${list.length})</h3>` + list.map(n => `<div style="overflow-wrap:anywhere"><b class="mono">${esc(n.type)}</b> <span class="muted">${esc(n.values)}</span></div>`).join("") : "";
+  const changed = pick(d.changed);
+  const table = changed.length ? `<h3>Changed nodes (${changed.length})</h3><table><thead><tr><th style="width:90px"></th><th>left</th><th>right</th></tr></thead><tbody>`
+    + changed.map(c => `<tr><td colspan="3"><b class="mono">${esc(c.type)}</b></td></tr>` + c.lines.map(([what, x, y]) => { const [l, r] = marked ? textDiff(x, y) : [esc(x), esc(y)]; return `<tr><td class="muted">${esc(what)}</td><td>${l}</td><td>${r}</td></tr>`; }).join("")).join("") + "</tbody></table>" : "";
+  $("diffbody").innerHTML = nodes("left", pick(d.only_first)) + nodes("right", pick(d.only_second)) + table || "<p><b>Same nodes, values and links.</b> Only the layout, colors or notes differ.</p>";
+}
+
+function diffPick() {
+  $("diffpick").innerHTML = [["left", diffData.first], ["right", diffData.second]].map(([side, path]) => {
+    const r = lib.rows.find(x => x.path === path);
+    return `<div class="${dupMarks.has(path) ? "doomed" : ""}">${dupMark(r)}<div><b>${side}</b> <span class="muted">${day(r.mtime)} · ${r.num_nodes} nodes · ${(r.size / 1024).toFixed(0)} KB${r.locked ? " · protected" : ""}</span><div class="mono dpath">${esc(path)}</div></div></div>`;
+  }).join("");
+  dupWireMarks($("diffpick"), diffPick);
+}
+
+async function libDiff(first, second) {
+  diffData = null; diffTypes.clear(); $("diffchips").innerHTML = $("diffpick").innerHTML = ""; $("diffbody").innerHTML = '<span class="muted">Comparing…</span>'; $("diffdlg").showModal();
+  try { diffData = {first, second, ...await api("/api/library_diff", {first, second, source: libSource()})}; } catch (e) { $("diffbody").innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  diffPick(); diffRender();
+}
+try { $("diff-text").checked = localStorage.getItem("diff-text") !== "0"; } catch (e) {}
+$("diff-text").onchange = () => { try { localStorage.setItem("diff-text", $("diff-text").checked ? "1" : "0"); } catch (e) {} if (diffData) diffRender(); };
+
+const ACT_ICONS = {
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 2.5h-6a2 2 0 0 0-2 2v6"/>',
+  edit: '<path d="M11 2.5 13.5 5 6 12.5l-3.2.7.7-3.2z"/>',
+  image: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.7" cy="6.3" r="1"/><path d="m3 12 3.5-3.5 2.5 2.5 2-2 2.5 2.5"/>',
+  folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.8H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
+  trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.5h6.6l.7-8.5M6.7 7v3.5M9.3 7v3.5"/>',
+  restore: '<path d="M3 3v3.5h3.5M3.3 6.3A5 5 0 1 1 3.6 10.5"/>',
+  move: '<path d="M2.5 8h10M9 4.5 12.5 8 9 11.5"/>',
+};
+const actButton = (act, icon, label, title = "", cls = "") => `<button type="button" class="${cls}" data-act="${act}" title="${esc(title)}"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${ACT_ICONS[icon]}</svg><span>${label}</span></button>`;
+// where the file would go, and the family / task that decide it
+function libPlaceForm(r, row) {
+  const unclear = [!r.families.length && "model family", r.task === "unknown" && "task"].filter(Boolean).join(" and ");
+  const target = libTarget(row), importing = libSource() === "import";
+  return `<h4>Place in the collection</h4>`
+    + (row.status === "review" ? `<p class="risk">Needs review: the ${unclear} could not be told. Set it here and the new place appears.</p>` : "")
+    + `<div class="acts"><select id="lib-pfam" class="famsel" title="common = several models; techniques = an example of a method, whatever the model">${famOptions(r.families.length === 1 ? r.families[0] : "", "family: automatic")}</select>
+      <select id="lib-ptask"><option value="">task: automatic</option>${lib.tasks.map(t => `<option ${t === r.task ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" id="lib-pset">Apply</button></div>`
+    + (target ? `<p>new place: <span class="mono" style="overflow-wrap:anywhere">${esc(target)}</span></p><p class="acts">${actButton("move", "move", importing ? "Import this one…" : "Move there…", "", "primary")}</p>` : "");
+}
+async function libPick(path, trashed) {
+  libPicked = path;
+  document.querySelectorAll("#lib-rows tr, #lib-other [data-tid]").forEach(x => x.classList.toggle("sel", (x.dataset.p || x.dataset.tid) === path));
+  const where = trashed ? {trash: path} : {path, source: libSource()};
+  const box = $("lib-detail");
+  box.innerHTML = '<span class="muted">Loading…</span>';
+  let r;
+  try { r = await api("/api/library_detail", where); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  if (libPicked !== path) return;
+  Object.assign(lib.local, r.local);
+  const row = trashed ? null : lib.rows.find(x => x.path === path), packs = (row || r).packs, kinds = {};
+  r.models.forEach(m => (kinds[m.kind] ||= []).push(m));
+  const nodes = Object.entries(r.node_types).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  box.innerHTML = `<b style="overflow-wrap:anywhere">${esc(r.name)}</b><div class="muted mono" style="overflow-wrap:anywhere">${esc(trashed ? path : libAbs(path))}</div>`
+    + (trashed ? `<div class="muted" style="overflow-wrap:anywhere">deleted from <span class="mono">${esc(trashed.root + "\\" + trashed.path.replaceAll("/", "\\"))}</span></div>` : "")
+    + `<p class="acts">${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
+    + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes</p>`)
+    + (r.twin ? `<h4>Same workflow</h4><div class="mono" style="overflow-wrap:anywhere">${esc(r.twin.full)}</div><div class="muted">${day(r.twin.mtime)} · ${r.twin.num_nodes} nodes · ${(r.twin.size / 1024).toFixed(0)} KB<br>${r.twin.same_file ? "The files are identical byte for byte." : "Same nodes, values and links; layout, notes, colors or the file format differ."}</div><p class="acts">${actButton("twin-edit", "edit", "Open it")}${actButton("twin-reveal", "folder", "Show it in Explorer")}</p>` : "")
+    + (r.locked ? '<p class="muted">Protected folder: listed only.</p>' : row && !r.error && !r.twin ? libPlaceForm(r, row) : "")
+    + (r.models.length || packs.length ? WHERE_HINT : "")
+    + Object.entries(kinds).map(([k, list]) => `<h4>${esc(k.replace("_", " "))} ${list.length}</h4>` + list.map(m => `<div class="mrow">${whereIcon(m.file)}<span><a class="mono" data-model="${esc(m.file)}" style="cursor:pointer" title="Show workflows that use this file">${esc(m.file)}</a>${m.active ? "" : ' <span class="muted">(off)</span>'}</span></div>`).join("")).join("")
+    + (packs.length ? `<h4>Custom node packs</h4>${packs.map(x => `<div class="mrow">${lib.packs[x] ? packIcon(x) : ""}<span>${esc(x)}</span></div>`).join("")}` : "")
+    + (nodes.length ? `<h4>Nodes</h4>${nodes.map(([t, n]) => `<div class="mono">${n > 1 ? n + "× " : ""}${esc(t)}</div>`).join("")}` : "");
+  box.querySelectorAll("[data-model]").forEach(a => a.onclick = () => libSetModel(a.dataset.model));
+  if ($("lib-pfam")) $("lib-pset").onclick = () => libTag([path], $("lib-pfam").value, $("lib-ptask").value, () => libPick(path));
+  box.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const act = b.dataset.act;
+    if (act === "move") return libApply([{from: path, to: libTarget(row)}]);
+    if (act === "delete") return libDelete([path]);
+    if (act === "restore") return trashRestore([path]);
+    if (act === "purge") return trashPurge([path]);
+    try {
+      if (act === "copy") { await navigator.clipboard.writeText(trashed ? path : libAbs(path)); b.lastChild.textContent = "Copied"; }
+      else if (act.startsWith("twin-")) await api("/api/library_" + act.slice(5), {...where, twin: true});
+      else await api("/api/library_" + act, where);
+    } catch (e) { alert(e.message); }
+  });
+}
+
+const libPickedSet = () => ({dups: dupMarks, trash: trashSel})[$("lib-view").value] || libSel;
+function libUpdateSel() {
+  const view = $("lib-view").value, n = libPickedSet().size;
+  $("lib-selinfo").textContent = n ? `${n} ${view === "dups" ? "marked for deletion" : "selected"}` : "";
+  $("lib-delete").textContent = view === "dups" ? "Delete marked…" : view === "trash" ? "Delete forever…" : "Delete selected…";
+  $("lib-delete").disabled = !n;
+  $("lib-set").disabled = !libSel.size;
+  $("lib-move").disabled = view === "trash" ? !n : !(lib && lib.rows.some(r => libSel.has(r.path) && libTarget(r)));
+}
+
+async function libScan() {
+  const source = libSource();
+  const idle = () => { libJob = null; $("lib-scan").disabled = $("lib-source").disabled = false; $("lib-scan").textContent = "Scan"; };
+  showLog(source === "import" ? "Scan: import folder" : "Scan: my workflows", "", "running");
+  try {
+    const {job} = await api("/api/library_scan", {source});
+    $("lib-source").disabled = true;
+    libJob = job; $("lib-scan").textContent = "Cancel scan";
+    watch(job, j => {
+      idle();
+      if (j.status !== "done") { logAdd([j.status === "cancelled" ? "Scan cancelled." : "Scan failed: " + j.error]); setStatus(j.status === "cancelled" ? "cancelled" : "failed"); return; }
+      lib = libScans[source] = j.result; libSel.clear(); dupMarks.clear(); setStatus("done");
+      $("lib-root").textContent = lib.root;
+      libOptions(); libTree(); libRender();
+    }, logAdd, "workflows");
+  } catch (e) { idle(); logAdd(["Scan failed: " + e.message]); setStatus("failed"); }
+}
+// the library is read when it is first shown; a scan takes seconds, so nothing is cached between sessions
+const libAuto = () => { if (!lib && !libJob && !$("tab-workflows").hidden && !$("sub-wlibrary").hidden) libScan(); };
+document.querySelectorAll('nav button[data-tab="workflows"], button[data-wsub="library"]').forEach(b => b.addEventListener("click", libAuto));
+$("lib-scan").onclick = () => {
+  if (!libJob) return libScan();
+  $("lib-scan").disabled = true; $("lib-scan").textContent = "Cancelling…";
+  api("/api/cancel", {job: libJob}).catch(e => logAdd([e.message]));
+};
+try { $("lib-rename").checked = localStorage.getItem("lib-rename") !== "0"; $("lib-changes").checked = localStorage.getItem("lib-changes") === "1"; } catch (e) {}
+["lib-rename", "lib-changes"].forEach(id => $(id).onchange = () => { try { localStorage.setItem(id, $(id).checked ? "1" : "0"); } catch (e) {} if (lib) libRender(); });
+["lib-search", "lib-family", "lib-task", "lib-domain", "lib-kind", "lib-view"].forEach(id => $(id).oninput = libRender);
+document.querySelectorAll("th[data-lk]").forEach(th => th.onclick = () => { libDir = libSort === th.dataset.lk ? -libDir : 1; libSort = th.dataset.lk; libRender(); });
+$("lib-selvis").onclick = () => {
+  if ($("lib-view").value === "trash") trashShown().forEach(f => trashSel.add(f.id));
+  else if (lib) libVisible().forEach(r => { if (!r.locked) libSel.add(r.path); });
+  libRender();
+};
+$("lib-selmove").onclick = () => { if (lib) libSel = new Set(libVisible().filter(libTarget).map(r => r.path)); libRender(); };
+$("lib-selnone").onclick = () => { libPickedSet().clear(); libRender(); };
+const libReport = (title, res) => {
+  showLog(title, "", res.errors.length ? "failed" : "done");
+  logAdd([...res.moved.map(m => `${m.from} -> ${m.to}`), ...res.errors, `${res.moved.length} file(s), ${res.errors.length} error(s)`]);
+};
+const listed = lines => lines.slice(0, 20).join("\n") + (lines.length > 20 ? `\n… and ${lines.length - 20} more` : "");
+// confirm, run one change of files, report it and rescan
+async function libChange(question, title, action, body) {
+  if (!confirm(question)) return;
+  try {
+    libReport(title, await api("/api/library_" + action, {source: libSource(), ...body}));
+    delete libScans[libSource() === "import" ? "library" : "import"];  // files changed: the other list is read again when opened
+    libScan();
+  }
+  catch (e) { showLog(title, "", "failed"); logAdd([e.message]); }
+}
+const libDelete = paths => libChange(`Delete ${paths.length} workflow(s)? Undo brings them back.\n\n${listed(paths)}`, "Workflows deleted", "delete", {paths});
+function libApply(moves) {
+  const importing = libSource() === "import", remove = $("lib-remove").checked;
+  const question = importing ? `Import ${moves.length} workflow(s) into your collection${remove ? " and remove their JSON files from the import folder" : ""}?` : `Move ${moves.length} file(s)? Close them in ComfyUI first. Images are not moved: a JSON copy is written.`;
+  showLog("Planned moves", "", "idle"); logAdd(moves.map(m => `${m.from} -> ${m.to}`));
+  libChange(`${question} All are listed in the log.\n\n${listed(moves.map(m => `${m.from}\n   → ${m.to}`))}`, importing ? "Workflows imported" : "Workflows moved", "apply", {moves, remove});
+}
+$("lib-move").onclick = () => {
+  if ($("lib-view").value === "trash") return trashRestore([...trashSel]);
+  libApply(lib.rows.filter(r => libSel.has(r.path) && libTarget(r)).map(r => ({from: r.path, to: libTarget(r)})));
+};
+$("lib-delete").onclick = () => ($("lib-view").value === "trash" ? trashPurge : libDelete)([...libPickedSet()]);
+$("lib-undo").onclick = () => libChange("Take back the last move, import or deletion?", "Undo", "undo", {});
+async function libTag(paths, family, task, after = () => {}) {
+  try {
+    const res = await api("/api/library_tag", {source: libSource(), paths, family, task});
+    lib = libScans[libSource()] = res;
+    if (res.errors.length) { showLog("Set family / task", "", "failed"); logAdd(res.errors); }
+    libOptions(); libTree(); libRender(); after();
+  } catch (e) { alert(e.message); }
+}
+$("lib-set").onclick = () => libTag([...libSel], $("lib-setfam").value, $("lib-settask").value);
+$("lib-source").onchange = () => {
+  libSel.clear(); dupMarks.clear(); libPicked = ""; Object.assign(libFilter, {folder: "", model: "", pack: ""});
+  $("lib-detail").innerHTML = '<span class="muted">Click a workflow to see its models and node packs.</span>';
+  lib = libScans[libSource()] || null;
+  if (lib) { $("lib-root").textContent = lib.root; libOptions(); libTree(); libRender(); return; }
+  $("lib-rows").innerHTML = $("lib-tree").innerHTML = $("lib-other").innerHTML = $("lib-root").textContent = "";
+  libScan();
+};
 
 // ---- compare venvs
 let cmp = null;
@@ -1838,12 +2485,15 @@ addClear(document);
 let S = null;
 const afterAdd = key => { try { return localStorage.getItem("after-add-" + key) !== "0"; } catch (e) { return true; } };
 const PATH_FIELDS = [
-  ["comfyui_root", "ComfyUI folder", "the folder with main.py"],
-  ["custom_nodes_path", "custom_nodes folder", "where ComfyUI loads nodes from (the junctions live here)"],
-  ["custom_nodes_repo_path", "Custom nodes repo", "the real clones that the junctions point to"],
-  ["workflows_dir", "Workflows folder", "workflow sources are cloned here; empty = the ComfyUI default"],
-  ["wheel_dir", "Wheel folder", "downloaded prebuilt wheels"],
+  ["comfyui_root", "ComfyUI folder", "The folder with main.py."],
+  ["custom_nodes_path", "ComfyUI custom_nodes", "The folder ComfyUI loads nodes from. Empty = custom_nodes inside the ComfyUI folder."],
+  ["custom_nodes_repo_path", "Node storage (optional)", "A separate folder holding your node clones; custom_nodes gets junctions (links) to them. Only the Links view needs it."],
+  ["workflows_library_dir", "My workflows", "Your own workflows, as ComfyUI shows them (Workflows → Library)."],
+  ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
+  ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources)."],
+  ["wheel_dir", "Wheel folder", "Downloaded prebuilt wheels."],
 ];
+const help = text => `<span class="help" tabindex="0" data-help="${esc(text)}">?</span>`;
 
 $("settings").onclick = async () => {
   $("setmsg").textContent = ""; $("setbody").innerHTML = '<span class="muted">Loading…</span>'; $("setdlg").showModal();
@@ -1853,29 +2503,27 @@ $("setcancel").onclick = () => $("setdlg").close();
 
 function setRender() {
   const P = S.paths;
-  const pathRow = (key, label, hint) => `<div class="srow"><label class="sl" title="${esc(hint)}">${esc(label)}</label><input type="text" data-path="${key}" value="${esc(P[key])}" placeholder="${key === "workflows_dir" ? esc(P.workflows_default) : ""}"><span class="mark" data-mark="${key}"></span></div>${key === "workflows_dir" ? `<div class="srow"><label class="sl"></label><span class="muted" style="font-size:12px">Grey text = the default (${esc(P.workflows_default)}). Type a folder to replace it; empty means the default.</span></div>` : ""}`;
-  const kv = (obj, kind) => Object.entries(obj).map(([k, v], i) => `<tr><td><input type="text" data-${kind}-k="${i}" value="${esc(k)}" placeholder="NAME"></td><td><input type="text" data-${kind}-v="${i}" value="${esc(v)}" placeholder="value"></td><td><button type="button" class="link" data-${kind}-del="${i}">remove</button></td></tr>`).join("");
+  const pathRow = (key, label, hint) => `<div class="srow"><label class="sl">${esc(label)}${help(hint)}</label><input type="text" data-path="${key}" value="${esc(P[key])}" placeholder="${S.defaults[key] ? "default: " + esc(S.defaults[key]) : ""}"><span class="mark" data-mark="${key}"></span></div>`;
   $("setbody").innerHTML = `
     <h3>Folders</h3>
     ${PATH_FIELDS.slice(0, 3).map(f => pathRow(...f)).join("")}
-    <div class="srow"><label class="sl" title="More custom_nodes folders to scan (optional)">Extra custom_nodes</label><div style="flex:1">${P.custom_nodes_paths.map((x, i) => `<div class="srow"><input type="text" data-cn="${i}" value="${esc(x)}"><span class="mark" data-markcn="${i}"></span><button type="button" class="link" data-cn-del="${i}">remove</button></div>`).join("")}<button type="button" id="set-cn-add">+ add folder</button></div></div>
+    <div class="srow" style="align-items:flex-start"><label class="sl" style="padding-top:5px">Extra custom_nodes${help("More custom_nodes folders to scan (optional). The main folder above is always included.")}</label><div style="flex:1">${P.custom_nodes_paths.map((x, i) => `<div class="srow"><input type="text" data-cn="${i}" value="${esc(x)}"><span class="mark" data-markcn="${i}"></span><button type="button" class="link" data-cn-del="${i}">remove</button></div>`).join("")}<button type="button" id="set-cn-add">+ add folder</button></div></div>
     ${PATH_FIELDS.slice(3).map(f => pathRow(...f)).join("")}
     <h3>Venvs</h3>
-    <table><thead><tr><th style="width:26px"></th><th style="width:270px">Name</th><th>Folder</th><th style="width:240px">Comment</th><th style="width:110px">CUDA path</th><th style="width:170px" title="NAME=value; NAME2=value2">Environment variables</th><th style="width:58px"></th></tr></thead><tbody>
+    <table><thead><tr><th style="width:26px"></th><th style="width:270px">Name</th><th>Folder</th><th style="width:240px">Comment</th><th style="width:110px">CUDA path</th><th style="width:58px"></th></tr></thead><tbody>
     ${S.venvs.map((v, i) => `<tr><td><input type="radio" name="setsel" data-sel="${i}" ${S.selected === v.name ? "checked" : ""} title="the venv the console tools and ComfyUI use"></td>
       <td><input type="text" data-v-name="${i}" value="${esc(v.name)}"></td><td><div class="srow"><input type="text" data-v-path="${i}" value="${esc(v.path)}"><span class="mark" data-markv="${i}"></span></div></td>
       <td><input type="text" data-v-comment="${i}" value="${esc(v.comment)}"></td><td><input type="text" data-v-cuda="${i}" value="${esc(v.cuda_path)}"></td>
-      <td><input type="text" data-v-env="${i}" value="${esc(Object.entries(v.env_vars).map(([k, x]) => k + "=" + x).join("; "))}"></td>
       <td><button type="button" class="link" data-v-del="${i}" title="Forget this venv (the folder is not deleted)">remove</button></td></tr>`).join("")}
     </tbody></table>
     <div class="srow"><button type="button" id="set-v-add">+ add venv</button><button type="button" id="set-v-find" title="Look for venv folders inside the ComfyUI folder that are not registered yet">Find venvs…</button><span id="set-found" class="muted"></span></div>
-    <h3>Environment variables for every venv</h3>
-    <table><tbody>${kv(S.env_vars, "env")}</tbody></table>
-    <div class="srow"><button type="button" id="set-env-add">+ add variable</button></div>
-    <h3>Wheel sources</h3>
-    <div class="srow"><span class="muted" style="font-size:12px">Prebuilt wheels (sageattention, flash-attn, …) that PyPI does not have. <b>Packages</b> is a filter: only wheels of these packages are used, from every source below. <b>Folder in repo</b> narrows a Hugging Face repo to one folder. To follow another author, add their GitHub (owner/name, releases) or Hugging Face repo and press Test. Sources are searched during an audit only when "check wheel sources online" is ticked; the Wheel folder is always searched.</span></div>
-    <div class="srow"><label class="sl" title="Package names whose prebuilt wheels are looked up">Packages</label><input type="text" id="set-wpk" value="${esc(S.wheels.packages.join(", "))}" placeholder="sageattention, flash_attn, ..."></div>
-    <table><thead><tr><th style="width:140px">Type</th><th>Repository</th><th style="width:160px">Folder in repo</th><th></th></tr></thead><tbody>
+    <h3>Launch options${help("Used by run_comfyui.bat only. An option holds flags, environment variables or both. Ticks for All venvs always load; pick a venv to add options for it alone. @no_update in Flags skips the frontend package update.")}</h3>
+    <div class="srow"><label class="sl">Options for</label><select id="set-lo-scope"></select></div>
+    <table><thead><tr><th style="width:40px">use</th><th style="width:180px">Name</th><th>Flags</th><th>Variables</th><th style="width:200px">Comment</th><th style="width:70px"></th><th style="width:58px"></th></tr></thead><tbody id="set-lo-rows"></tbody></table>
+    <div class="srow" style="align-items:flex-start"><button type="button" id="set-lo-add">+ add option</button><span class="muted" id="set-lo-line" style="overflow-wrap:anywhere"></span></div>
+    <h3>Wheel sources${help('Prebuilt wheels (sageattention, flash-attn, …) that PyPI does not have. To follow another author, add their GitHub (owner/name, releases) or Hugging Face repo and press Test. Sources are searched during an audit only when "check wheel sources online" is ticked; the Wheel folder is always searched.')}</h3>
+    <div class="srow"><label class="sl">Packages${help("Only wheels of these packages are used, from every source below.")}</label><input type="text" id="set-wpk" value="${esc(S.wheels.packages.join(", "))}" placeholder="sageattention, flash_attn, ..."></div>
+    <table><thead><tr><th style="width:140px">Type</th><th>Repository</th><th style="width:160px" title="Narrows a Hugging Face repository to one folder">Folder in repo</th><th></th></tr></thead><tbody>
     ${S.wheels.sources.map((x, i) => `<tr><td><select data-ws-t="${i}"><option value="github" ${x.type === "github" ? "selected" : ""}>GitHub</option><option value="hf" ${x.type === "hf" ? "selected" : ""}>Hugging Face</option></select></td>
       <td><input type="text" data-ws-r="${i}" value="${esc(x.repo || "")}" placeholder="owner/name"></td><td><input type="text" data-ws-p="${i}" value="${esc(x.path || "")}" placeholder="(optional)"></td>
       <td><button type="button" class="link" data-ws-del="${i}">remove</button></td></tr>`).join("")}
@@ -1885,8 +2533,8 @@ function setRender() {
     <h3>After adding a custom node (this browser)</h3>
     <div class="srow"><label><input type="checkbox" data-after="scan" ${afterAdd("scan") ? "checked" : ""}> refresh the Git list</label><label><input type="checkbox" data-after="audit" ${afterAdd("audit") ? "checked" : ""}> run the Pip audit</label></div>
     <h3>Updates</h3>
-    <div class="srow"><label class="sl" title="How many repositories the console updater pulls at once (empty = automatic)">Parallel git jobs</label><input type="text" id="set-jobs" size="4" style="flex:none;width:70px" value="${esc(S.updates.parallel_jobs)}" placeholder="auto"></div>`;
-  addClear($("setbody")); setWire(); setMarks();
+    <div class="srow"><label class="sl">Parallel git jobs${help("How many repositories the console updater pulls at once. Empty = automatic.")}</label><input type="text" id="set-jobs" size="4" style="flex:none;width:70px" value="${esc(S.updates.parallel_jobs)}" placeholder="auto"></div>`;
+  addClear($("setbody")); setWire(); launchRender(); setMarks();
 }
 
 function setWire() {
@@ -1896,24 +2544,23 @@ function setWire() {
   b.querySelectorAll("[data-cn-del]").forEach(x => x.onclick = () => { P.custom_nodes_paths.splice(+x.dataset.cnDel, 1); setRender(); });
   $("set-cn-add").onclick = () => { P.custom_nodes_paths.push(""); setRender(); };
   const V = S.venvs;
-  b.querySelectorAll("[data-v-name]").forEach(i => i.oninput = () => { const old = V[+i.dataset.vName].name; V[+i.dataset.vName].name = i.value; if (S.selected === old) S.selected = i.value; });
+  b.querySelectorAll("[data-v-name]").forEach(i => {
+    i.oninput = () => {  // the choice of venv and its launch ticks follow a rename
+      const old = V[+i.dataset.vName].name; V[+i.dataset.vName].name = i.value;
+      if (S.selected === old) S.selected = i.value;
+      if (S.scope === old) S.scope = i.value;
+      S.launch.forEach(x => x.venvs = x.venvs.map(n => n === old ? i.value : n));
+    };
+    i.onchange = launchRender;
+  });
   b.querySelectorAll("[data-v-path]").forEach(i => { i.oninput = () => V[+i.dataset.vPath].path = i.value; i.onblur = setMarks; });
   b.querySelectorAll("[data-v-comment]").forEach(i => i.oninput = () => V[+i.dataset.vComment].comment = i.value);
   b.querySelectorAll("[data-v-cuda]").forEach(i => i.oninput = () => V[+i.dataset.vCuda].cuda_path = i.value);
-  b.querySelectorAll("[data-v-env]").forEach(i => i.oninput = () => V[+i.dataset.vEnv].env_vars = Object.fromEntries(i.value.split(";").map(x => x.trim()).filter(x => x.includes("=")).map(x => [x.slice(0, x.indexOf("=")).trim(), x.slice(x.indexOf("=") + 1).trim()])));
   b.querySelectorAll("[data-sel]").forEach(i => i.onchange = () => S.selected = V[+i.dataset.sel].name);
   b.querySelectorAll("[data-v-del]").forEach(x => x.onclick = () => { const v = V.splice(+x.dataset.vDel, 1)[0]; if (S.selected === v.name) S.selected = V[0] ? V[0].name : ""; setRender(); });
-  $("set-v-add").onclick = () => { V.push({name: "", path: "", exists: false, comment: "", cuda_path: "", env_vars: {}}); setRender(); };
-  $("set-v-find").onclick = async () => {
-    const {found} = await api("/api/settings_venvs");
-    $("set-found").innerHTML = found.length ? "Found: " + found.map((f, i) => `<button type="button" class="link" data-addfound="${i}">+ ${esc(f.name)}</button>`).join(" ") : "no unregistered venv folders in the ComfyUI folder";
-    $("set-found").querySelectorAll("[data-addfound]").forEach(x => x.onclick = () => { const f = found[+x.dataset.addfound]; V.push({name: f.name, path: f.path, exists: true, comment: "", cuda_path: "", env_vars: {}}); setRender(); });
-  };
-  // global env vars (keys may be renamed, so write the whole object back)
-  const syncEnv = () => { const o = {}; b.querySelectorAll("[data-env-k]").forEach(k => { const v = b.querySelector(`[data-env-v="${k.dataset.envK}"]`); if (k.value.trim()) o[k.value.trim()] = v.value; }); S.env_vars = o; };
-  b.querySelectorAll("[data-env-k],[data-env-v]").forEach(i => i.oninput = syncEnv);
-  b.querySelectorAll("[data-env-del]").forEach(x => x.onclick = () => { syncEnv(); delete S.env_vars[Object.keys(S.env_vars)[+x.dataset.envDel]]; setRender(); });
-  $("set-env-add").onclick = () => { syncEnv(); S.env_vars[""] = ""; setRender(); };
+  $("set-v-add").onclick = () => { V.push({name: "", path: "", exists: false, comment: "", cuda_path: ""}); setRender(); };
+  $("set-v-find").onclick = async () => { S.found = (await api("/api/settings_venvs")).found; showFound(); };
+  showFound();
   $("set-wpk").oninput = e => S.wheels.packages = e.target.value.split(",").map(x => x.trim()).filter(Boolean);
   b.querySelectorAll("[data-ws-t]").forEach(i => i.onchange = () => S.wheels.sources[+i.dataset.wsT].type = i.value);
   b.querySelectorAll("[data-ws-r]").forEach(i => i.oninput = () => S.wheels.sources[+i.dataset.wsR].repo = i.value);
@@ -1923,6 +2570,44 @@ function setWire() {
   $("set-ws-test").onclick = wheelsTest;
   $("set-jobs").oninput = e => S.updates.parallel_jobs = e.target.value;
   b.querySelectorAll("[data-after]").forEach(i => i.onchange = () => { try { localStorage.setItem("after-add-" + i.dataset.after, i.checked ? "1" : "0"); } catch (e) {} });
+}
+
+// launch options of run_comfyui.bat; S.scope is the venv whose ticks are shown, "" = all venvs
+function launchRender() {
+  const scope = S.venvs.some(v => v.name === S.scope) ? S.scope : "";
+  const on = x => x.all || (!!scope && x.venvs.includes(scope));
+  const field = (x, i, key, hint) => `<td><input type="text" data-lo="${key}:${i}" value="${esc(x[key])}" placeholder="${hint}"></td>`;
+  $("set-lo-scope").innerHTML = `<option value="">All venvs</option>` + S.venvs.filter(v => v.name).map(v => `<option value="${esc(v.name)}" ${v.name === scope ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  $("set-lo-rows").innerHTML = S.launch.map((x, i) => `<tr><td><input type="checkbox" data-lo-use="${i}" ${on(x) ? "checked" : ""} ${scope && x.all ? 'disabled title="ticked for all venvs"' : `title="load ${scope ? "for this venv" : "for every venv"}"`}></td>`
+    + field(x, i, "name", "name") + field(x, i, "keys", "--preview-method latent2rgb") + field(x, i, "env", "NAME=value; NAME2=value2") + field(x, i, "comment", "")
+    + `<td class="muted">${scope && x.all ? "all venvs" : !scope && x.venvs.length ? `<span title="${esc(x.venvs.join("\n"))}">${x.venvs.length} venv(s)</span>` : ""}</td><td><button type="button" class="link" data-lo-del="${i}">remove</button></td></tr>`).join("");
+  const preview = () => {
+    const used = S.launch.filter(on), text = key => used.map(x => x[key].trim()).filter(Boolean).join(key === "env" ? "; " : " ") || "none";
+    $("set-lo-line").innerHTML = `${scope ? esc(scope) : "every venv"} starts with<br>flags: <span class="mono">${esc(text("keys"))}</span><br>variables: <span class="mono">${esc(text("env"))}</span>`;
+  };
+  preview();
+  const b = $("set-lo-rows");
+  b.querySelectorAll("[data-lo]").forEach(i => i.oninput = () => { const [key, n] = i.dataset.lo.split(":"); S.launch[+n][key] = i.value; preview(); });
+  b.querySelectorAll("[data-lo-use]").forEach(i => i.onchange = () => {
+    const x = S.launch[+i.dataset.loUse];
+    if (!scope) x.all = i.checked; else x.venvs = i.checked ? [...x.venvs, scope] : x.venvs.filter(n => n !== scope);
+    launchRender();
+  });
+  b.querySelectorAll("[data-lo-del]").forEach(x => x.onclick = () => { S.launch.splice(+x.dataset.loDel, 1); launchRender(); });
+  addClear(b);
+  $("set-lo-scope").onchange = e => { S.scope = e.target.value; launchRender(); };
+  $("set-lo-add").onclick = () => { S.launch.push({name: "", keys: "", env: "", comment: "", all: !scope, venvs: scope ? [scope] : []}); launchRender(); };
+}
+
+// the result of "Find venvs", kept across re-renders so the others can still be added
+function showFound() {
+  if (!S.found) return;
+  const left = S.found.filter(f => !S.venvs.some(v => v.path === f.path));
+  $("set-found").innerHTML = left.length ? "Found: " + left.map((f, i) => `<button type="button" class="link" data-addfound="${i}">+ ${esc(f.name)}</button>`).join(" ") + (left.length > 1 ? ` <button type="button" data-addall>Add all (${left.length})</button>` : "") : "no more unregistered venv folders in the ComfyUI folder";
+  const add = list => { list.forEach(f => S.venvs.push({name: f.name, path: f.path, exists: true, comment: "", cuda_path: ""})); if (!S.selected) S.selected = S.venvs[0].name; setRender(); };
+  $("set-found").querySelectorAll("[data-addfound]").forEach(x => x.onclick = () => add([left[+x.dataset.addfound]]));
+  const all = $("set-found").querySelector("[data-addall]");
+  if (all) all.onclick = () => add(left);
 }
 
 async function wheelsTest() {
@@ -1942,7 +2627,7 @@ async function wheelsTest() {
 
 async function setMarks() {
   const P = S.paths, items = [];
-  PATH_FIELDS.forEach(([k]) => { if (k === "workflows_dir" && !P[k]) return; items.push([`[data-mark="${k}"]`, P[k]]); });
+  PATH_FIELDS.forEach(([k]) => items.push([`[data-mark="${k}"]`, P[k] || S.defaults[k] || ""]));
   P.custom_nodes_paths.forEach((x, i) => items.push([`[data-markcn="${i}"]`, x]));
   S.venvs.forEach((v, i) => items.push([`[data-markv="${i}"]`, v.path]));
   try {
@@ -1954,7 +2639,7 @@ async function setMarks() {
 $("setsave").onclick = async () => {
   $("setmsg").textContent = "Saving…";
   try {
-    const r = await api("/api/settings", {paths: S.paths, venvs: S.venvs, selected: S.selected, env_vars: S.env_vars, wheels: S.wheels, updates: S.updates});
+    const r = await api("/api/settings", {paths: S.paths, venvs: S.venvs, selected: S.selected, wheels: S.wheels, updates: S.updates, launch: S.launch});
     $("setdlg").close();
     showLog("Settings saved", "", "done");
     logAdd(r.warnings.length ? r.warnings.map(w => "warning: " + w) : ["No problems found."]);
@@ -1963,22 +2648,91 @@ $("setsave").onclick = async () => {
   } catch (e) { $("setmsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
 };
 
-// the details panel of Repos / Workflows: drag the grip to change its width
+// Shift+click on a row's checkbox gives every row from the last clicked one up to it the same state
+const TICK_LISTS = "#rows, #r-rows, #w-rows, #n-rows, #lib-rows, #lib-other";
+let tickFrom = null;  // the last clicked box: its list and data, which survive a redraw of the list
+document.addEventListener("click", e => {
+  const list = e.target.matches("input[type=checkbox]") && e.target.closest(TICK_LISTS);
+  if (!list) return;
+  const boxes = [...list.querySelectorAll("input[type=checkbox]")], key = b => JSON.stringify(b.dataset), at = boxes.indexOf(e.target);
+  const from = e.shiftKey && tickFrom?.list === list ? boxes.findIndex(b => key(b) === tickFrom.key) : -1;
+  if (from >= 0) boxes.slice(Math.min(from, at), Math.max(from, at) + 1).forEach(b => { if (b !== e.target && !b.disabled && b.checked !== e.target.checked) b.click(); });
+  tickFrom = {list, key: key(e.target)};
+}, true);
+
+// a frame dragged from a checkbox (or its cell) ticks the boxes it passes over, with Alt it inverts them
+document.addEventListener("mousedown", e => {
+  const box = e.target.matches("input[type=checkbox]") ? e.target : e.target.closest("td")?.querySelector(":scope > input[type=checkbox]");
+  const list = e.button === 0 && box?.closest(TICK_LISTS);
+  if (!list) return;
+  e.preventDefault();  // no text selection
+  const x = e.clientX, top = e.clientY - list.getBoundingClientRect().top;  // relative to the list, which may scroll meanwhile
+  let band = null;
+  const span = ev => [list.getBoundingClientRect().top + top, ev.clientY].sort((a, b) => a - b);
+  const move = ev => {
+    if (!band && Math.hypot(ev.clientX - x, ev.clientY - e.clientY) < 5) return;
+    band ||= document.body.appendChild(Object.assign(document.createElement("div"), {id: "band"}));
+    const [from, to] = span(ev);
+    Object.assign(band.style, {left: Math.min(x, ev.clientX) + "px", width: Math.abs(ev.clientX - x) + "px", top: from + "px", height: to - from + "px"});
+  };
+  const up = ev => {
+    removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+    if (!band) return;  // a plain click
+    band.remove();
+    const swallow = c => { c.stopPropagation(); c.preventDefault(); };  // the click that ends a drag is not one
+    addEventListener("click", swallow, true);
+    setTimeout(() => {
+      removeEventListener("click", swallow, true);
+      const [from, to] = span(ev);
+      list.querySelectorAll("input[type=checkbox]").forEach(b => { const r = b.getBoundingClientRect(); if (!b.disabled && r.bottom >= from && r.top <= to && (ev.altKey || !b.checked)) b.click(); });
+    });
+  };
+  addEventListener("mousemove", move); addEventListener("mouseup", up);
+});
+
+// side panels: drag their grip to change the width (the details panels share one width)
 (() => {
-  const setW = w => document.documentElement.style.setProperty("--detw", Math.max(220, Math.min(w, window.innerWidth * 0.7)) + "px");
-  try { const w = parseInt(localStorage.getItem("detw")); if (w) setW(w); } catch (e) {}
-  ["r", "w"].forEach(pre => {
-    const grip = $(pre + "-vgrip"), panel = $(pre + "-detail");
+  const panel = (grip, box, name, sign) => {
+    const setW = w => document.documentElement.style.setProperty("--" + name, Math.max(120, Math.min(w, window.innerWidth * 0.7)) + "px");
+    try { const w = parseInt(localStorage.getItem(name)); if (w) setW(w); } catch (e) {}
     grip.onpointerdown = e => {
       e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add("drag");
-      const startX = e.clientX, startW = panel.getBoundingClientRect().width;
-      grip.onpointermove = ev => setW(startW + startX - ev.clientX);
+      const startX = e.clientX, startW = box.getBoundingClientRect().width;
+      grip.onpointermove = ev => setW(startW + sign * (ev.clientX - startX));
       grip.onpointerup = () => {
         grip.onpointermove = null; grip.onpointerup = null; grip.classList.remove("drag");
-        try { localStorage.setItem("detw", String(Math.round(panel.getBoundingClientRect().width))); } catch (e) {}
+        try { localStorage.setItem(name, String(Math.round(box.getBoundingClientRect().width))); } catch (e) {}
       };
     };
-  });
+  };
+  ["r", "w", "lib"].forEach(pre => panel($(pre + "-vgrip"), $(pre + "-detail"), "detw", -1));
+  panel($("lib-tgrip"), $("lib-tree"), "treew", 1);
+})();
+
+// table columns: drag the right edge of a header, double click it for the automatic width again
+(() => {
+  const style = document.head.appendChild(document.createElement("style"));
+  let widths = {};
+  try { widths = JSON.parse(localStorage.getItem("colw")) || {}; } catch (e) {}
+  const apply = () => style.textContent = Object.entries(widths).map(([key, w]) => { const [body, n] = key.split(":"); return `table:has(> #${body}) tr > :nth-child(${n}) { width: ${w}px; min-width: ${w}px; max-width: ${w}px; overflow: hidden; text-overflow: ellipsis; }`; }).join("\n");
+  const save = () => { try { localStorage.setItem("colw", JSON.stringify(widths)); } catch (e) {} };
+  const edge = e => {
+    const th = e.target.closest && e.target.closest("main th");
+    const body = th && th.closest("table").querySelector("tbody[id]");
+    return body && th.getBoundingClientRect().right - e.clientX <= 6 ? {th, key: `${body.id}:${th.cellIndex + 1}`} : null;
+  };
+  document.addEventListener("pointerdown", e => {
+    const hit = edge(e);
+    if (!hit) return;
+    e.preventDefault();
+    const startX = e.clientX, startW = hit.th.getBoundingClientRect().width;
+    const move = ev => { if (ev.clientX !== startX) { widths[hit.key] = Math.max(30, Math.round(startW + ev.clientX - startX)); apply(); } };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); save(); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  }, true);
+  document.addEventListener("click", e => { if (edge(e)) e.stopPropagation(); }, true);  // the edge does not sort
+  document.addEventListener("dblclick", e => { const hit = edge(e); if (hit) { delete widths[hit.key]; apply(); save(); } }, true);
+  apply();
 })();
 
 let firstTab = "build";

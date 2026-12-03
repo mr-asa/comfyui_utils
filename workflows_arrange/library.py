@@ -1,0 +1,533 @@
+"""A workflows folder: scan, duplicates, node packs, suggested places, moves, imports, deletions and their undo. Nothing here prints or prompts."""
+
+from __future__ import annotations
+import hashlib
+import json
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, load_nodes, pack_key, parse_file, read_workflow, signature
+
+JOURNAL_PREFIX = "workflow_moves_"
+SUFFIXES = (".json",) + IMAGE_SUFFIXES
+
+
+def is_protected(rel: str) -> bool:
+    """Folders that are never reorganized: clones and links, "_x" / ".x" folders and the names in rules.json."""
+    return any(p.startswith(("_", ".")) or p.lower() in RULES["protected_dirs"] for p in rel.split("/")[:-1])
+
+
+def is_locked(root: str, rel: str) -> bool:
+    """Protected where it is listed, a link that leads into a protected folder, or a "_x.json" file (kept for the system)."""
+    base = os.path.join(os.path.realpath(root), "")
+    real = os.path.realpath(os.path.join(root, rel))
+    inner = real[len(base):].replace(os.sep, "/") if real.lower().startswith(base.lower()) else ""
+    return is_protected(rel) or is_protected(inner) or rel.rpartition("/")[2].startswith("_")
+
+
+def list_files(root: str) -> List[str]:
+    """Workflow candidates as "/" separated paths relative to root, links included."""
+    out: List[str] = []
+    for folder, dirs, files in os.walk(root):
+        up, real = folder, os.path.realpath(folder)
+        while len(up) > len(root):
+            up = os.path.dirname(up)
+            if os.path.realpath(up) == real:  # a link back to one of its own parents
+                dirs[:] = files[:] = []
+                break
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        rel = os.path.relpath(folder, root)
+        out += [f if rel == "." else f"{rel}/{f}".replace(os.sep, "/") for f in files if f.lower().endswith(SUFFIXES) and not f.startswith(".")]
+    return sorted(out, key=str.lower)
+
+
+def suggest_dir(row: dict) -> str:
+    """"<family>[/<generation>]/<folder>" (or the multi-model folder), "techniques/<task>"; "" when the family or task is unclear."""
+    if row["error"] or not row["families"] or row["task"] == UNKNOWN:
+        return ""
+    single = len(row["used_families"]) == 1 and len(row["families"]) < RULES["multi_families"]
+    top = row["used_families"][0] if single else RULES["multi_model_dir"]
+    if top == RULES["technique_dir"]:
+        return f"{top}/{row['task']}"
+    if single and row["generation"]:
+        top = f"{top}/{row['generation']}"
+    folders = RULES["folders"]
+    return f"{top}/{folders.get(row['domain']) or folders.get(row['task']) or RULES['default_folder']}"
+
+
+def _parse(path: str, pick: Optional[dict], cache: Optional[dict]) -> dict:
+    """parse_file; with a `cache` a file is read again only when its date, size or pick changed."""
+    if cache is None:
+        return parse_file(path, pick)
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return parse_file(path, pick)
+    stamp = (stat.st_mtime_ns, stat.st_size, tuple(sorted((pick or {}).items())))
+    hit = cache.get(path)
+    if not hit or hit[0] != stamp:
+        hit = cache[path] = (stamp, parse_file(path, pick))
+    return {**hit[1], "pack_repos": dict(hit[1]["pack_repos"])}  # callers write into their rows
+
+
+def read_row(root: str, rel: str, pick: Optional[dict] = None, own: bool = True, cache: Optional[dict] = None) -> dict:
+    """`own` = a file of the library, where protected folders count; files of an import folder are all free."""
+    row = _parse(os.path.join(root, rel), pick, cache)
+    row["path"] = rel
+    row["dir"] = rel.rpartition("/")[0]
+    row["locked"] = own and is_locked(root, rel)
+    if own and not row["error"]:  # what is kept in these folders was put there by hand
+        parts = rel.lower().split("/")[:-1]
+        top = parts[0] if parts else ""
+        if top == RULES["technique_dir"] or (top == RULES["multi_model_dir"] and not row["families"]):
+            row.update(families=[top], used_families=[top], family_source="folder")
+        if top == RULES["technique_dir"] and len(parts) > 1 and parts[1] in TASKS:
+            row["task"] = parts[1]
+    row["suggested"] = "" if row["locked"] else suggest_dir(row)
+    return row
+
+
+def find_duplicates(rows: List[dict]) -> List[dict]:
+    """Groups of identical graphs ("exact"), then of near-identical ones that load the same models ("similar")."""
+    by_hash: Dict[str, List[dict]] = {}
+    for r in rows:
+        if r["hash"] and not r.get("alias"):
+            by_hash.setdefault(r["hash"], []).append(r)
+    groups = [{"kind": "exact", "paths": [r["path"] for r in g]} for g in by_hash.values() if len(g) > 1]
+    by_models: Dict[tuple, List[dict]] = {}
+    for g in by_hash.values():
+        r = g[0]
+        by_models.setdefault(tuple(m["file"].lower() for m in r["models"] if m["kind"] == "diffusion"), []).append(r)
+    limit = RULES["duplicate_similarity"]
+    for bucket in by_models.values():
+        bucket.sort(key=lambda r: r["num_nodes"])
+        used: set = set()
+        for i, a in enumerate(bucket):
+            if a["path"] in used:
+                continue
+            group = [a["path"]]
+            for b in bucket[i + 1:]:
+                if a["num_nodes"] < limit * b["num_nodes"]:
+                    break
+                keys = a["node_types"].keys() | b["node_types"].keys()
+                common = sum(min(a["node_types"].get(k, 0), b["node_types"].get(k, 0)) for k in keys)
+                total = sum(max(a["node_types"].get(k, 0), b["node_types"].get(k, 0)) for k in keys)
+                if b["path"] not in used and total and common / total >= limit:
+                    group.append(b["path"])
+            if len(group) > 1:
+                used.update(group)
+                groups.append({"kind": "similar", "paths": group})
+    return groups
+
+
+def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
+    """Where each movable file would go inside `dest`, keeping its name ("target") or renamed ("target_renamed"); "" = nowhere.
+    Existing files are never overwritten and two files never get the same target: the name gets a number."""
+    for key, rename in (("target", False), ("target_renamed", True)):
+        taken: set = set()
+        for row in rows:
+            row[key] = ""
+            if row["status"] not in ("move", "new", "ok") or (row["status"] == "ok" and not rename):
+                continue
+            version = f"_v{row['version']}" if row["version"] else ""
+            stem = f"{row['task']}_{row['variant']}{version}_L{row['complexity']}" if rename else Path(row["name"]).stem
+            own = None if importing or row["image"] else row["path"].lower()  # a file moved inside dest may keep its own place
+            target, n = f"{row['suggested']}/{stem}.json", 1
+            while target.lower() != own and (target.lower() in taken or os.path.exists(os.path.join(dest, target))):
+                n += 1
+                target = f"{row['suggested']}/{stem}_{n}.json"
+            if target.lower() != own:  # a difference in letter case only is the same place on Windows
+                taken.add(target.lower())
+                row[key] = target
+
+
+def settle(root: str, rows: List[dict], dest: str = "", known: Optional[Dict[str, str]] = None) -> None:
+    """Status and new place of every row. With `dest` the rows are an import folder and `known` the graphs `dest` already has.
+    "twin" names the file that holds the same graph: {"path", "dest": it lies in `dest`, not among the rows}."""
+    seen: set = set()  # a file listed twice through links counts once; the copy in one's own folders is the main one
+    known, here = known or {}, {}
+    for row in sorted(rows, key=lambda r: (r["locked"], r["image"])):  # JSON before images that carry the same graph
+        real = os.path.normcase(os.path.realpath(os.path.join(root, row["path"])))
+        graph = row["hash"]
+        have = bool(graph) and (graph in known or graph in here)
+        row["alias"] = real in seen or (row["image"] and have)
+        seen.add(real)
+        row["twin"] = {"path": known.get(graph) or here[graph], "dest": graph in known} if have else None
+        if graph:
+            here.setdefault(graph, row["path"])
+        if row["locked"]:
+            row["status"] = "protected"  # readable or not: nothing is done with it
+        elif row["error"]:
+            row["status"] = "error"
+        elif (dest or row["image"]) and have:
+            row["status"] = "have"
+        elif not row["suggested"]:
+            row["status"] = "review"
+        elif dest or row["image"]:
+            row["status"] = "new"
+        else:
+            row["status"] = "ok" if row["dir"].lower() == row["suggested"].lower() else "move"
+    plan_targets(dest or root, rows, bool(dest))
+
+
+def scan(root: str, progress: Optional[Callable[[int, int, str], None]] = None, dest: str = "", known: Optional[Dict[str, str]] = None,
+         picks: Optional[Dict[str, dict]] = None, cache: Optional[dict] = None) -> dict:
+    files = list_files(root)
+    rows = []
+    for i, rel in enumerate(files, 1):
+        row = read_row(root, rel, (picks or {}).get(rel), not dest, cache)
+        if not (row["image"] and row["error"]):  # most images carry no workflow
+            rows.append(row)
+        if progress:
+            progress(i, len(files), rel)
+    settle(root, rows, dest, known)
+    return {"root": root, "rows": rows, "duplicates": find_duplicates([r for r in rows if not r["image"]])}
+
+
+def graphs(rows: List[dict]) -> Dict[str, str]:
+    """{graph: a JSON file that holds it}"""
+    return {r["hash"]: r["path"] for r in rows if r["hash"] and not r["image"]}
+
+
+def _save_pick(path: str, pick: dict) -> None:
+    """Keep a hand picked family / task in the workflow itself ("extra"), which ComfyUI preserves."""
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict) or not isinstance(data.get("nodes"), list):
+        raise ValueError("only workflows saved from the ComfyUI interface can store this")
+    extra = data.get("extra") or {}
+    if pick:
+        extra["arrange"] = pick
+    else:
+        extra.pop("arrange", None)
+    data["extra"] = extra
+    stat = os.stat(path)
+    Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.utime(path, (stat.st_atime, stat.st_mtime))  # the date still tells which copy is newer
+
+
+def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: str, picks: Dict[str, dict],
+              dest: str = "", known: Optional[Dict[str, str]] = None, cache: Optional[dict] = None) -> List[str]:
+    """Set family and task by hand ("" = automatic) and update `rows`. Library JSON files store it; for images and
+    import folders it is held in `picks` and written into the file that an import creates. Returns errors."""
+    if family and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", family):
+        raise ValueError("family: lower case letters, digits, _ . - only")
+    if task and task not in TASKS:
+        raise ValueError(f"unknown task: {task}")
+    pick = {k: v for k, v in (("family", family), ("task", task)) if v}
+    at = {r["path"]: i for i, r in enumerate(rows)}
+    errors = []
+    for rel in rels:
+        row = rows[at[rel]]
+        try:
+            if row["locked"] or row["error"]:
+                raise ValueError("protected or not readable")
+            if dest or row["image"]:
+                picks[rel] = pick
+            else:
+                _save_pick(resolve_inside(root, rel), pick)
+                if cache is not None:
+                    cache.pop(os.path.join(root, rel), None)  # the date stays and the size may too
+            rows[at[rel]] = read_row(root, rel, picks.get(rel), not dest)
+        except (OSError, ValueError) as e:
+            errors.append(f"{rel}: {e}")
+    settle(root, rows, dest, known)
+    return errors
+
+
+def pack_index(custom_dirs: List[str], storage_dir: str = "") -> Dict[str, dict]:
+    """Node packs on disk by folder, pyproject and repository name: {key: {"state": "installed" | "stored", "repo": "owner/name"}}."""
+    index: Dict[str, dict] = {}
+    for base, state in [(d, "installed") for d in custom_dirs] + [(storage_dir, "stored")]:
+        if not base or not os.path.isdir(base):
+            continue
+        for entry in os.scandir(base):
+            if not entry.is_dir() or entry.name.startswith((".", "__")) or entry.name.endswith(".disabled"):
+                continue
+            names, repo = [entry.name], ""
+            config, project = Path(entry.path, ".git", "config"), Path(entry.path, "pyproject.toml")
+            if config.is_file():
+                url = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?\s*$", config.read_text(encoding="utf-8", errors="replace"), re.M)
+                if url:
+                    repo = url[1]
+                    names.append(repo.rpartition("/")[2])
+            if project.is_file():
+                name = re.search(r"^\[project\][^\[]*?^name\s*=\s*[\"']([^\"']+)", project.read_text(encoding="utf-8", errors="replace"), re.M | re.S)
+                if name:
+                    names.append(name[1])
+            for n in names:
+                index.setdefault(pack_key(n), {"state": state, "repo": repo})
+    return index
+
+
+def node_map(custom_dirs: List[str]) -> Dict[str, List[str]]:
+    """{node type: ["owner/repo", ...]} from the list ComfyUI-Manager ships; core node types are left out."""
+    for base in custom_dirs:
+        for path in Path(base).glob("*/extension-node-map.json"):
+            out: Dict[str, List[str]] = {}
+            core: set = set()
+            for url, entry in json.loads(path.read_text(encoding="utf-8")).items():
+                repo = re.search(r"github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
+                if repo and repo[1].lower() in ("comfyanonymous/comfyui", "comfy-org/comfyui"):
+                    core.update(entry[0])
+                elif repo:
+                    for node in entry[0]:
+                        out.setdefault(node, []).append(repo[1])
+            return {k: v for k, v in out.items() if k not in core}
+    return {}
+
+
+def add_known_packs(rows: List[dict], nodes: Dict[str, List[str]], index: Dict[str, dict]) -> None:
+    """Old workflows do not name the pack of a node: take it from `nodes` when one candidate, or one installed candidate, is left."""
+    core = {t for r in rows for t in r["core"]}  # newer workflows tell which types are built in
+    for r in rows:
+        for node in r["untagged"]:
+            repos = [] if node in core else nodes.get(node, [])
+            repos = [x for x in repos if pack_key(x.rpartition("/")[2]) in index] or repos
+            if len(repos) == 1:
+                pack = pack_key(repos[0].rpartition("/")[2])
+                r["pack_repos"].setdefault(pack, repos[0])
+                if pack not in r["packs"]:
+                    r["packs"] = sorted(r["packs"] + [pack])
+
+
+def describe_packs(rows: List[dict], index: Dict[str, dict]) -> Dict[str, dict]:
+    """{pack id: {"registry", "repo", "state"}} for the packs the workflows name; "repo" may be "", state "missing" = not found on disk."""
+    repos: Dict[str, str] = {}
+    for r in rows:
+        repos.update(r["pack_repos"])
+    out = {}
+    for pack in sorted({p for r in rows for p in r["packs"]}):
+        repo = repos.get(pack, "")
+        local = index.get(pack) or index.get(pack_key(repo.rpartition("/")[2])) or {"state": "missing", "repo": ""}
+        repo = repo or local["repo"]
+        out[pack] = {"state": local["state"], "registry": f"https://registry.comfy.org/nodes/{pack}", "repo": f"https://github.com/{repo}" if repo else ""}
+    return out
+
+
+def _text(value) -> str:
+    """Texts as written, so their line breaks survive; everything else as JSON."""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def diff(root: str, first: str, second: str) -> dict:
+    """What differs between the nodes of two workflows: {"only_first", "only_second", "changed"}. Layout is ignored."""
+    sides = []
+    for rel in (first, second):
+        nodes = load_nodes(json.loads(Path(resolve_inside(root, rel)).read_text(encoding="utf-8-sig")))
+        if nodes is None:
+            raise ValueError(f"not a workflow: {rel}")
+        sides.append(nodes)
+    a, b = sides
+    left: List[dict] = []
+    rest = list(b)
+    for n in a:  # identical nodes first, then the leftovers are paired by id, then by type
+        same = next((m for m in rest if signature(m) == signature(n)), None)
+        if same:
+            rest.remove(same)
+        else:
+            left.append(n)
+    changed, only = [], []
+    for n in left:
+        pair = next((m for m in rest if m["type"] == n["type"] and m["id"] == n["id"]), None) or next((m for m in rest if m["type"] == n["type"]), None)
+        if not pair:
+            only.append(n)
+            continue
+        rest.remove(pair)
+        lines = [] if n["active"] == pair["active"] else [["state", "on" if n["active"] else "off", "on" if pair["active"] else "off"]]
+        for i in range(max(len(n["values"]), len(pair["values"]))):
+            x, y = (_text(s["values"][i]) if i < len(s["values"]) else "" for s in (n, pair))
+            if x != y:
+                lines.append([f"value {i + 1}", x, y])
+        if n["wires"] != pair["wires"]:
+            lines.append(["links", ", ".join(w for w in n["wires"] if w not in pair["wires"]), ", ".join(w for w in pair["wires"] if w not in n["wires"])])
+        changed.append({"type": n["type"], "lines": lines})
+    describe = lambda nodes: [{"type": n["type"], "values": json.dumps(n["values"], ensure_ascii=False)[:300]} for n in nodes]
+    return {"only_first": describe(only), "only_second": describe(rest), "changed": changed}
+
+
+def resolve_inside(root: str, rel: str, suffixes: tuple = (".json",)) -> str:
+    path = os.path.abspath(os.path.join(root, rel))
+    base = os.path.abspath(root)
+    if os.path.commonpath([path, base]) != base or not path.lower().endswith(suffixes):
+        raise ValueError(f"not a workflow inside {root}: {rel}")
+    return path
+
+
+def _move(root: str, source: str, target: str) -> None:
+    src, dst = os.path.join(root, source), os.path.join(root, target)  # a deleted file's place in the trash is absolute
+    if os.path.exists(dst) and not os.path.samefile(src, dst):
+        raise FileExistsError(f"target exists: {target}")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.move(src, dst)
+
+
+def _prune(top: str, path: str) -> None:
+    """Remove the folder a file has left, and its parents, as far as they are empty. `top` and links stay."""
+    top, folder = os.path.normcase(os.path.abspath(top)), os.path.dirname(os.path.abspath(path))
+    while os.path.normcase(folder).startswith(os.path.join(top, "")):
+        parent = os.path.dirname(folder)
+        if os.path.normcase(os.path.realpath(folder)) != os.path.normcase(os.path.join(os.path.realpath(parent), os.path.basename(folder))):
+            return  # a link or junction: removing it would cut off what it leads to
+        try:
+            os.rmdir(folder)  # only succeeds when empty
+        except OSError:
+            return
+        folder = parent
+
+
+def _stamp() -> str:
+    return f"{time.strftime('%Y%m%d_%H%M%S')}_{time.time_ns() % 1000000:06d}"
+
+
+def _sha(path: str) -> str:
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()
+
+
+def _write_journal(journal: Path, data: dict) -> None:
+    if data["moves"] or data.get("created"):
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    elif journal.exists():
+        journal.unlink()
+
+
+def _new_journal(journal_dir: Path, data: dict) -> None:
+    _write_journal(journal_dir / f"{JOURNAL_PREFIX}{_stamp()}.json", data)
+
+
+def apply(root: str, dest: str, rows: List[dict], moves: List[dict], journal_dir: Path, remove: bool = False,
+          picks: Optional[Dict[str, dict]] = None) -> dict:
+    """Bring the files of `rows` (of folder `root`) to their places in the library `dest`. A JSON file of the library is moved;
+    anything from elsewhere, and every image, becomes a new JSON file, and with `remove` the imported JSON goes to the trash.
+    A failed file is reported and does not stop the rest."""
+    by_path = {r["path"]: r for r in rows}
+    trash = journal_dir.resolve() / "workflow_trash" / _stamp()
+    done, errors, journal, created = [], [], [], []
+    for m in moves:
+        try:
+            source, target = resolve_inside(root, m["from"], SUFFIXES), resolve_inside(dest, m["to"])
+            row = by_path.get(m["from"])
+            if row is None:
+                raise ValueError("not in the last scan")
+            if row["locked"] or is_protected(m["to"]):
+                raise ValueError("protected")
+            if root == dest and not row["image"]:
+                _move(dest, m["from"], m["to"])
+                _prune(dest, source)
+                journal.append(m)
+                done.append(m)
+                continue
+            if os.path.exists(target):
+                raise FileExistsError(f"target exists: {m['to']}")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            pick = (picks or {}).get(m["from"])
+            if row["image"] or pick:
+                data = read_workflow(source)
+                if data is None:
+                    raise ValueError("no workflow in this image any more")
+                if pick and isinstance(data.get("nodes"), list):
+                    data["extra"] = {**(data.get("extra") or {}), "arrange": pick}
+                Path(target).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            else:
+                shutil.copy2(source, target)
+            created.append({"path": target, "sha": _sha(target)})
+            done.append(m)
+            if remove and root != dest and not row["image"]:  # images are the user's pictures, they stay
+                removed = {"from": source, "to": str(trash / m["from"])}
+                _move(root, removed["from"], removed["to"])
+                _prune(root, source)
+                journal.append(removed)
+        except (OSError, ValueError) as e:
+            errors.append(f"{m['from']}: {e}")
+    _new_journal(journal_dir, {"root": dest, "moves": journal, "created": created})
+    return {"moved": done, "errors": errors}
+
+
+def delete(root: str, rels: List[str], journal_dir: Path, own: bool = True) -> dict:
+    """Deleted workflows go to a trash folder next to the journals, so undo_last brings them back."""
+    trash = journal_dir.resolve() / "workflow_trash" / _stamp()
+    done, errors = [], []
+    for rel in rels:
+        try:
+            resolve_inside(root, rel, SUFFIXES)
+            if own and is_locked(root, rel):
+                raise ValueError("protected")
+            move = {"from": rel, "to": str(trash / rel)}
+            _move(root, move["from"], move["to"])
+            _prune(root, os.path.join(root, rel))
+            done.append(move)
+        except (OSError, ValueError) as e:
+            errors.append(f"{rel}: {e}")
+    _new_journal(journal_dir, {"root": root, "moves": done})
+    return {"moved": done, "errors": errors}
+
+
+def list_trash(journal_dir: Path) -> List[dict]:
+    """Deleted workflows that can still be restored, newest first: [{id, path, root, deleted, size}]."""
+    trash = journal_dir.resolve() / "workflow_trash"
+    out = []
+    for journal in sorted(journal_dir.glob(JOURNAL_PREFIX + "*.json"), reverse=True):
+        data = json.loads(journal.read_text(encoding="utf-8"))
+        for m in data["moves"]:
+            path = Path(m["to"])
+            if path.is_absolute() and path.is_relative_to(trash) and path.is_file():
+                out.append({"id": m["to"], "path": m["from"], "root": data["root"], "deleted": int(journal.stat().st_mtime), "size": path.stat().st_size})
+    return out
+
+
+def empty_trash(journal_dir: Path, ids: List[str], restore: bool) -> dict:
+    """Take files out of the trash: back to where they were, or removed for good. An existing file is never overwritten."""
+    known = {t["id"] for t in list_trash(journal_dir)}
+    done, errors = [], []
+    for journal in journal_dir.glob(JOURNAL_PREFIX + "*.json"):
+        data = json.loads(journal.read_text(encoding="utf-8"))
+        left = []
+        for m in data["moves"]:
+            if m["to"] not in ids or m["to"] not in known:
+                left.append(m)
+                continue
+            try:
+                if restore:
+                    _move(data["root"], m["to"], m["from"])
+                else:
+                    os.remove(m["to"])
+                _prune(str(journal_dir.resolve() / "workflow_trash"), m["to"])
+                done.append({"from": m["to"], "to": m["from"] if restore else "(removed)"})
+            except OSError as e:
+                errors.append(f"{m['from']}: {e}")
+                left.append(m)
+        if len(left) != len(data["moves"]):
+            _write_journal(journal, {**data, "moves": left})
+    return {"moved": done, "errors": errors}
+
+
+def undo_last(journal_dir: Path) -> dict:
+    journals = sorted(journal_dir.glob(JOURNAL_PREFIX + "*.json"))
+    if not journals:
+        raise ValueError("nothing to undo")
+    data = json.loads(journals[-1].read_text(encoding="utf-8"))
+    restored, left = [], []
+    errors: List[str] = []
+    for m in reversed(data["moves"]):
+        try:
+            _move(data["root"], m["to"], m["from"])
+            _prune(str(journal_dir.resolve() / "workflow_trash") if os.path.isabs(m["to"]) else data["root"], os.path.join(data["root"], m["to"]))
+            restored.append(m)
+        except (OSError, ValueError) as e:
+            errors.append(f"{m['to']}: {e}")
+            left.append(m)
+    for c in data.get("created", []):  # files an import wrote; one edited since is somebody's work now
+        if not os.path.isfile(c["path"]):
+            continue
+        if _sha(c["path"]) != c["sha"]:
+            errors.append(f"{c['path']}: changed since the import, kept")
+            continue
+        os.remove(c["path"])
+        _prune(data["root"], c["path"])
+        restored.append({"from": c["path"], "to": "(copy removed)"})
+    _write_journal(journals[-1], {"root": data["root"], "moves": left[::-1]})
+    return {"moved": restored, "errors": errors}

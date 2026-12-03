@@ -11,6 +11,7 @@ POST requests need the per-run token embedded in the served page, so other sites
 
 from __future__ import annotations
 import argparse
+import filecmp
 import json
 import os
 import re
@@ -38,12 +39,14 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 import config_schema
+import launch_options
 from comfyui_root import resolve_comfyui_root, validate_root
 from envtools import custom_nodes_paths, dedupe_dirs, install_prefix, installed_pythons, run_uv
 from build_venv import PY_CANDIDATES, Candidate, PlanCancelled, PlanOptions, build_venv, cuda_candidates, default_venv_name, describe_plan, make_plan
 import custom_nodes_link_manager as nodes_mgr
 import update_workflow_repos as wf
-from comfyui_root import default_workflows_dir
+from comfyui_root import default_custom_nodes, default_library_dir, default_workflows_dir
+from workflows_arrange import library, models
 from workflow_sources import parse_workflow_url, partial_changes, partial_remote_status, read_metadata, sync_partial_source, write_metadata
 from workflow_sources import _cache_key as _partial_cache_key
 from update_comfy_repos import NO_PROMPT_ENV, checkout_commit, collect_repos, fix_ref_lock, incoming_changes, repo_graph, repo_status, result_to_dict, run_git, to_web_url, update_repo
@@ -58,6 +61,7 @@ PRESETS_PATH = str(HERE / "run_comfyui_presets_config.json")
 TOKEN = secrets.token_urlsafe(16)
 APP_WINDOW = None
 CONFIG_LOCK = threading.Lock()
+LIBRARY_LOCK = threading.Lock()  # moves and their undo journal
 JOBS: Dict[str, dict] = {}
 REPO_KIND: Dict[str, str] = {}  # repositories found by the last scans (path -> "nodes" | "workflows"); the only paths the update endpoints accept
 PLANS: Dict[str, tuple] = {}  # plan id -> (Plan, temp dir kept alive for the build that follows)
@@ -510,13 +514,15 @@ def repos_scan_job(job: dict, kind: str, fetch: bool, include_disabled: bool, na
     else:
         if kind == "workflows":
             wdir = default_workflows_dir(root)
+            job["log"].append(f"Workflow sources folder: {wdir}" + ("" if wdir.is_dir() else " (does not exist yet: add a source, or set it in Settings)"))
             repos = [str(p) for p in wf.collect_workflow_sources(wdir)] if wdir.is_dir() else []
         else:
             repos = collect_repos(root, custom_nodes_paths(cfg, str(root)), include_disabled)
-            repo_dir, _, tags = nodes_context()  # tagged nodes are listed whatever their link state, as in the Links tab
-            seen = {os.path.normcase(os.path.realpath(r)) for r in repos}
-            tagged = {n.lower() for names in tags.values() for n in names}
-            repos += [p for n in nodes_mgr._scan_repo(repo_dir) if n.lower() in tagged and os.path.normcase(os.path.realpath(p := os.path.join(repo_dir, n))) not in seen]
+            repo_dir = str(cfg.get("custom_nodes_repo_path") or "").strip()
+            if os.path.isdir(repo_dir):  # tagged nodes are listed whatever their link state, as in the Links tab
+                seen = {os.path.normcase(os.path.realpath(r)) for r in repos}
+                tagged = {n.lower() for names in nodes_mgr._normalize_tags(cfg.get("junk_links_tags")).values() for n in names}
+                repos += [p for n in nodes_mgr._scan_repo(repo_dir) if n.lower() in tagged and os.path.normcase(os.path.realpath(p := os.path.join(repo_dir, n))) not in seen]
         for old in [p for p, k in REPO_KIND.items() if k == kind]:  # each tab rescans only its own kind
             del REPO_KIND[old]
         REPO_KIND.update({r: kind for r in repos})
@@ -608,7 +614,7 @@ def nodes_context() -> tuple:
         cfg, _ = config_schema.load_legacy_compat(CONFIG_PATH)
     repo = str(cfg.get("custom_nodes_repo_path") or "").strip()
     if not repo or not os.path.isdir(repo):
-        raise ValueError("custom_nodes_repo_path is not set or missing in config.json")
+        raise ValueError("the node storage folder is not set or does not exist (Settings); it is only needed for links")
     root = resolve_comfyui_root(CONFIG_PATH)
     custom = next(iter(custom_nodes_paths(cfg, str(root))), "")
     if not custom:
@@ -1097,6 +1103,132 @@ def wheels_check(venv: str, wheel_dir: str, packages: List[str], sources: List[d
             "sources": [{k: v for k, v in r.items() if k != "names"} for r in report], "packages": packages_out, "suggest": suggest}
 
 
+LIBRARY_SCANS: Dict[str, dict] = {}  # last scan of "library" and "import": the result and what was picked by hand
+PARSED: Dict[str, tuple] = {}  # workflows already read this session, so a rescan only reads the changed files
+MODEL_INDEX: dict = {}  # the model files on disk, listed again with every view of a scan
+
+
+def library_root(source: str = "library") -> str:
+    if source == "import":
+        with CONFIG_LOCK:
+            v2, _ = config_schema.load_v2(CONFIG_PATH, auto_migrate=False)
+        root = str((v2.get("extras") or {}).get("workflows_import_dir") or "")
+        if not os.path.isdir(root):
+            raise ValueError(f"import folder not found: {root or '(empty)'} (set Import folder in Settings)")
+        return root
+    root = str(default_library_dir(resolve_comfyui_root(CONFIG_PATH)))
+    if not os.path.isdir(root):
+        raise ValueError(f"workflows folder not found: {root} (set My workflows in Settings)")
+    return root
+
+
+def model_index() -> dict:
+    MODEL_INDEX.update(models.index_models(models.model_dirs(str(resolve_comfyui_root(CONFIG_PATH)))))
+    return MODEL_INDEX
+
+
+def library_view(source: str) -> dict:
+    """The last scan as the page needs it: node packs and model files resolved, internal columns left out."""
+    result = LIBRARY_SCANS[source]["result"]
+    with CONFIG_LOCK:
+        cfg, _ = config_schema.load_legacy_compat(CONFIG_PATH)
+    storage = str(cfg.get("custom_nodes_repo_path") or "").strip()
+    custom = custom_nodes_paths(cfg, str(resolve_comfyui_root(CONFIG_PATH)))
+    index = library.pack_index(custom, storage)
+    library.add_known_packs(result["rows"], library.node_map(custom), index)
+    hidden = ("node_types", "hash", "pack_repos", "untagged", "core")  # only needed for the duplicate search and the pack links
+    return {**result, "rows": [{k: v for k, v in r.items() if k not in hidden} for r in result["rows"]],
+            "packs": library.describe_packs(result["rows"], index),
+            "local": models.locate((m["file"] for r in result["rows"] for m in r["models"]), model_index()), "families": [f["name"] for f in library.RULES["families"]], "tasks": library.TASKS}
+
+
+def library_scan_job(job: dict, source: str) -> dict:
+    def progress(label: str):
+        def step(i: int, n: int, rel: str) -> None:
+            if job["cancel"].is_set():
+                raise JobCancelled()
+            job["progress"] = {"label": label, "i": i, "n": n, "suffix": ""}
+        return step
+
+    root = library_root(source)
+    picks = LIBRARY_SCANS.get(source, {}).get("picks", {})
+    dest, known = "", {}
+    if source == "import":
+        dest = library_root()
+        job["log"].append(f"Reading {dest} to skip what you already have")
+        known = library.graphs(library.scan(dest, progress("My workflows"), cache=PARSED)["rows"])
+    job["log"].append(f"Scanning {root}")
+    result = library.scan(root, progress("Import folder" if dest else "Workflows"), dest, known, picks, PARSED)
+    LIBRARY_SCANS[source] = {"result": result, "picks": picks, "dest": dest, "known": known}
+    errors = sum(r["status"] == "error" for r in result["rows"])
+    images = sum(r["image"] for r in result["rows"])
+    job["log"].append(f"{len(result['rows'])} workflows ({images} in images), {len(result['duplicates'])} duplicate groups, {errors} not readable")
+    return library_view(source)
+
+
+def library_post(action: str, body: dict) -> dict:
+    source = "import" if body.get("source") == "import" else "library"
+    if action == "undo":
+        with LIBRARY_LOCK:
+            return library.undo_last(LOG_DIR)
+    if action == "trash":
+        return {"files": library.list_trash(LOG_DIR)}
+    if action in ("restore", "purge"):
+        with LIBRARY_LOCK:
+            return library.empty_trash(LOG_DIR, [str(i) for i in body["ids"]], action == "restore")
+    scan = LIBRARY_SCANS.get(source)
+    if action in ("detail", "edit", "reveal") and body.get("trash"):  # a deleted file, looked at where it lies now
+        if body["trash"] not in {t["id"] for t in library.list_trash(LOG_DIR)}:
+            raise ValueError("not in the trash")
+        root, name = os.path.split(body["trash"])
+        picks, own = {}, False
+    elif scan is None:
+        raise ValueError("scan first")
+    else:
+        root, name, picks, own = scan["result"]["root"], str(body.get("path", "")), scan["picks"], source == "library"
+    twin = None  # the file with the same workflow as `name`: its folder and path
+    if scan and not body.get("trash"):
+        found = next((r["twin"] for r in scan["result"]["rows"] if r["path"] == name), None)
+        if found:
+            twin = (scan["dest"] if found["dest"] else root, found["path"])
+    if action == "detail":
+        library.resolve_inside(root, name, library.SUFFIXES)
+        row = library.read_row(root, name, picks.get(name), own)
+        if twin and os.path.isfile(os.path.join(*twin)):
+            other = library.read_row(*twin, cache=PARSED)
+            row["twin"] = {**{k: other[k] for k in ("mtime", "size", "num_nodes")}, "full": os.path.normpath(os.path.join(*twin)),
+                           "same_file": filecmp.cmp(os.path.join(root, name), os.path.join(*twin), shallow=False)}
+        return {**row, "local": models.locate((m["file"] for m in row["models"]), MODEL_INDEX or model_index())}
+    if body.get("twin"):
+        if not twin:
+            raise ValueError("no file with the same workflow")
+        root, name = twin
+    if action == "diff":
+        return library.diff(root, str(body["first"]), str(body["second"]))
+    if action in ("edit", "reveal"):
+        path = library.resolve_inside(root, name, library.SUFFIXES)
+        if not os.path.isfile(path):
+            raise ValueError(f"file not found: {path}")
+        if action == "reveal":
+            subprocess.Popen(["explorer", "/select,", path])
+        elif not path.lower().endswith(".json"):
+            os.startfile(path)  # an image: the viewer Windows has for it
+        else:  # Code.exe, not code.cmd: cmd.exe would interpret characters of a downloaded file name
+            code = shutil.which("code")
+            editor = Path(code).parent.parent / "Code.exe" if code else None
+            subprocess.Popen([str(editor) if editor and editor.is_file() else "notepad.exe", path])
+        return {}
+    with LIBRARY_LOCK:
+        paths = [str(p) for p in body.get("paths", [])]
+        if action == "tag":
+            errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED)
+            return {**library_view(source), "errors": errors}
+        if action == "delete":
+            return library.delete(root, paths, LOG_DIR, source == "library")
+        moves = [{"from": str(m["from"]), "to": str(m["to"])} for m in body["moves"]]
+        return library.apply(root, library_root(), scan["result"]["rows"], moves, LOG_DIR, bool(body.get("remove")), scan["picks"])
+
+
 UPDATE_CONFIG = HERE / "update_comfy_repos_config.json"
 WHEEL_CONFIG = HERE / "wheel_sources.json"
 
@@ -1115,24 +1247,32 @@ def _write_json(path: Path, data: dict) -> None:
 
 def settings_state() -> dict:
     with CONFIG_LOCK:
+        if os.path.isfile(CONFIG_PATH):
+            launch_options.move_env_vars(CONFIG_PATH)
         v2, _ = config_schema.load_v2(CONFIG_PATH, auto_migrate=False)
     paths = v2["paths"]
     root = paths.get("comfyui_root", "")
     wheel = _read_json(WHEEL_CONFIG)
     venvs = [
         {"name": n, "path": e.get("path", ""), "exists": os.path.isfile(config_schema.venv_python_path(e.get("path", ""))),
-         "comment": e.get("comment", ""), "cuda_path": e.get("cuda_path", ""), "env_vars": e.get("env_vars", {})}
+         "comment": e.get("comment", ""), "cuda_path": e.get("cuda_path", "")}
         for n, e in v2["environments"]["venvs"].items()
     ]
     return {
         "paths": {
             "comfyui_root": root, "custom_nodes_path": paths.get("custom_nodes_path", ""), "custom_nodes_paths": paths.get("custom_nodes_paths", []),
             "custom_nodes_repo_path": paths.get("custom_nodes_repo_path", ""), "workflows_dir": str((v2.get("extras") or {}).get("workflows_dir") or ""),
-            "workflows_default": str(Path(root) / "user" / "default" / "workflows" / "github") if root else "",
+            "workflows_library_dir": str((v2.get("extras") or {}).get("workflows_library_dir") or ""),
+            "workflows_import_dir": str((v2.get("extras") or {}).get("workflows_import_dir") or ""),
             "wheel_dir": str(wheel.get("wheel_dir") or ""),
         },
+        "defaults": {  # what an empty field means
+            "custom_nodes_path": str(default_custom_nodes(Path(root))),
+            "workflows_library_dir": str(Path(root) / "user" / "default" / "workflows"),
+            "workflows_dir": str(Path(root) / "user" / "default" / "workflows" / "github"),
+        } if root else {},
         "venvs": venvs, "selected": v2["runtime"]["selected"].get("name", ""),
-        "env_vars": v2["defaults"].get("env_vars", {}),
+        "launch": launch_options.rows(launch_options.options_path(CONFIG_PATH)),
         "wheels": {"packages": wheel.get("packages", []), "sources": wheel.get("sources", [])},
         "updates": {"parallel_jobs": _read_json(UPDATE_CONFIG).get("parallel_jobs", "")},
     }
@@ -1164,8 +1304,8 @@ def save_settings(body: dict) -> dict:
         ok, reasons = validate_root(Path(root))
         if not ok:
             warnings.append(f"ComfyUI root does not look like a ComfyUI folder ({', '.join(reasons)})")
-    for label, value in (("custom_nodes folder", paths.get("custom_nodes_path")), ("custom_nodes repo folder", paths.get("custom_nodes_repo_path")),
-                         *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
+    for label, value in (("ComfyUI custom_nodes folder", paths.get("custom_nodes_path")), ("node storage folder", paths.get("custom_nodes_repo_path")),
+                         ("My workflows folder", paths.get("workflows_library_dir")), ("import folder", paths.get("workflows_import_dir")), *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
         if str(value or "").strip() and not os.path.isdir(str(value).strip()):
             warnings.append(f"{label} does not exist: {value}")
     for key in ("workflows_dir", "wheel_dir"):
@@ -1177,6 +1317,7 @@ def save_settings(body: dict) -> dict:
     names = [str(v["name"]).strip() for v in venvs]
     if len(set(names)) != len(names) or any(not n for n in names):
         raise ValueError("venv names must be unique and not empty")
+    launch_options.save_rows(launch_options.options_path(CONFIG_PATH), body["launch"], names)
     with CONFIG_LOCK:
         v2, _ = config_schema.load_v2(CONFIG_PATH)
         v2["paths"].update({
@@ -1185,10 +1326,11 @@ def save_settings(body: dict) -> dict:
             "custom_nodes_paths": [str(p).strip() for p in paths.get("custom_nodes_paths", []) if str(p).strip()],
         })
         extras = v2.setdefault("extras", {})
-        if str(paths.get("workflows_dir") or "").strip():
-            extras["workflows_dir"] = str(paths["workflows_dir"]).strip()
-        else:
-            extras.pop("workflows_dir", None)
+        for key in ("workflows_dir", "workflows_library_dir", "workflows_import_dir"):
+            if str(paths.get(key) or "").strip():
+                extras[key] = str(paths[key]).strip()
+            else:
+                extras.pop(key, None)
         old = v2["environments"]["venvs"]
         new = {}
         for v in venvs:
@@ -1196,7 +1338,6 @@ def save_settings(body: dict) -> dict:
             keep = old.get(name) or old.get(str(v.get("orig") or ""), {})
             new[name] = {
                 "path": str(v["path"]).strip(), "comment": str(v.get("comment", "")).strip(), "cuda_path": str(v.get("cuda_path", "")).strip(),
-                "env_vars": {str(k).strip(): str(x) for k, x in dict(v.get("env_vars", {})).items() if str(k).strip()},
                 "pip": keep.get("pip", {"hold_packages": [], "pin_packages": {}}),
             }
             if v["path"] and not os.path.isfile(config_schema.venv_python_path(str(v["path"]).strip())):
@@ -1204,14 +1345,15 @@ def save_settings(body: dict) -> dict:
         v2["environments"]["venvs"] = new
         selected = str(body.get("selected") or "")
         v2["runtime"]["selected"] = {"kind": "venv", "name": selected if selected in new else next(iter(new), "")}
-        v2["defaults"]["env_vars"] = {str(k).strip(): str(x) for k, x in dict(body.get("env_vars", {})).items() if str(k).strip()}
         config_schema.save_v2(CONFIG_PATH, v2)
     wheel = _read_json(WHEEL_CONFIG)
+    saved = dict(wheel)
     wheel["wheel_dir"] = str(paths.get("wheel_dir") or "").strip()
     wheel["packages"] = [str(p).strip() for p in body["wheels"].get("packages", []) if str(p).strip()]
     wheel["sources"] = [{k: v for k, v in {"type": s["type"], "repo": str(s["repo"]).strip(), "path": str(s.get("path") or "").strip()}.items() if v}
                         for s in body["wheels"].get("sources", []) if s.get("type") in ("github", "hf") and str(s.get("repo") or "").strip()]
-    _write_json(WHEEL_CONFIG, wheel)
+    if wheel != saved:  # a tracked file: leave its formatting alone when nothing changed
+        _write_json(WHEEL_CONFIG, wheel)
     upd = _read_json(UPDATE_CONFIG)
     jobs = str(body.get("updates", {}).get("parallel_jobs", "")).strip()
     if jobs.isdigit() and int(jobs) > 0:
@@ -1337,6 +1479,12 @@ class Handler(BaseHTTPRequestHandler):
                 job = new_job("repos", "scan-" + str(body.get("kind", "nodes")))
                 run_in_thread(job, repos_scan_job, str(body.get("kind", "nodes")), bool(body.get("fetch", True)), bool(body.get("include_disabled")), [str(x) for x in body.get("names", [])])
                 self.send_json({"job": job["id"]})
+            elif self.path == "/api/library_scan":
+                job = new_job("library", "library")
+                run_in_thread(job, library_scan_job, "import" if body.get("source") == "import" else "library")
+                self.send_json({"job": job["id"]})
+            elif self.path in ("/api/library_detail", "/api/library_diff", "/api/library_edit", "/api/library_reveal", "/api/library_apply", "/api/library_delete", "/api/library_undo", "/api/library_trash", "/api/library_restore", "/api/library_purge", "/api/library_tag"):
+                self.send_json(library_post(self.path.rsplit("_", 1)[1], body))
             elif self.path == "/api/repo_add":
                 job = new_job("repos", changes=("scan-nodes", "scan-workflows"))
                 run_in_thread(job, repo_add_job, [str(u) for u in body["urls"]], bool(body.get("link", True)))
@@ -1421,7 +1569,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             else:
                 self.send_json({"error": "not found"}, 404)
-        except (KeyError, ValueError, TypeError) as e:
+        except (KeyError, ValueError, TypeError, OSError) as e:
             self.send_json({"error": f"{type(e).__name__}: {e}"}, 400)
 
 

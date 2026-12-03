@@ -70,19 +70,13 @@ def quote_cmd_part(part: str) -> str:
 
 
 def custom_nodes_paths(cfg: dict, comfy_root: str = "") -> List[str]:
-    """custom_nodes folders from a legacy-style config (falls back to <root>/custom_nodes)."""
-    paths: List[str] = []
-    raw_list = cfg.get("custom_nodes_paths")
-    if isinstance(raw_list, list):
-        for p in raw_list:
-            if isinstance(p, str) and p.strip():
-                paths.append(p.strip())
-    cn = cfg.get("custom_nodes_path")
-    if isinstance(cn, str) and cn.strip():
-        paths.append(cn.strip())
-    if not paths and comfy_root:
-        paths.append(str(default_custom_nodes(Path(comfy_root))))
-    return dedupe_dirs(paths)
+    """custom_nodes folders from a legacy-style config: the main one first (custom_nodes_path, else <root>/custom_nodes), then the extra ones."""
+    main = str(cfg.get("custom_nodes_path") or "").strip()
+    if not main and comfy_root:
+        main = str(default_custom_nodes(Path(comfy_root)))
+    extra = cfg.get("custom_nodes_paths")
+    paths = [p.strip() for p in extra if isinstance(p, str)] if isinstance(extra, list) else []
+    return dedupe_dirs([main, *paths])
 
 
 def enabled_node_dirs(custom_nodes: str) -> List[str]:
