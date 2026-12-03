@@ -447,7 +447,7 @@ header .spacer { flex: 1; }
       <span class="muted" id="lib-root"></span>
     </div>
     <div class="grp"><span class="gl">Filter</span>
-      <input type="text" id="lib-search" placeholder="name, folder, model, node pack…" size="28">
+      <input type="text" id="lib-search" placeholder="words, e.g. zit ups -turbo" size="28" title="Searches names, folders, families, tasks, models and node packs. Every word must match, in any order; -word excludes. Short names such as zit or ups stand for a family or a task.">
       <select id="lib-family"></select><select id="lib-task"></select><select id="lib-domain"></select><select id="lib-kind"><option value="">JSON and images</option><option value="json">JSON only</option><option value="image">images only</option></select>
       <label id="lib-changes-l" title="Hide the files that Move / Import would leave as they are. With rename files ticked, a new name counts as a change"><input type="checkbox" id="lib-changes"> only with changes</label>
       <span id="lib-active"></span>
@@ -1573,7 +1573,7 @@ async function rPick(path) {
     try {
       const g = await api("/api/repo_graph", {path, limit});
       if (seq !== rDetailSeq) return;
-      box.innerHTML = g.error ? `<span class="bad">${esc(g.error)}</span>` : graphHtml(g.commits, r.commit_base, path)
+      box.innerHTML = g.error ? `<span class="bad">${esc(g.error)}</span>` : graphHtml(g.commits, r.commit_base, r.partial ? "" : path)  /* no checkout to reset in a partial source */
         + (g.commits.length >= limit ? `<button class="link" data-more>Load ${GRAPH_STEP} more</button>` : "");
       const more = box.querySelector("[data-more]");
       if (more) more.onclick = () => loadGraph(box, limit + GRAPH_STEP);
@@ -1874,8 +1874,17 @@ const baseName = f => f.split("/").pop();
 const modelKey = f => baseName(f).toLowerCase();  // authors keep the same file in different subfolders
 const mainModels = r => r.models.filter(m => m.kind === "diffusion");
 
+// "zit ups -turbo": every word must be found, "-" excludes; a short name (lib.aliases) stands for exactly that family or task
+function libQuery(text) {
+  const words = text.toLowerCase().split(/\s+/).filter(w => w && w !== "-").map(w => w[0] === "-" ? [w.slice(1), false] : [w, true]);
+  return r => {
+    const all = [r.path, r.task, r.domain, ...r.families, ...r.models.map(m => m.file), ...r.packs].join("\n").toLowerCase();
+    return words.every(([w, wanted]) => (lib.aliases[w] ? r.task === lib.aliases[w] || r.families.includes(lib.aliases[w]) : all.includes(w)) === wanted);
+  };
+}
+
 function libVisible() {
-  const q = $("lib-search").value.trim().toLowerCase(), fam = $("lib-family").value, task = $("lib-task").value, domain = $("lib-domain").value;
+  const found = libQuery($("lib-search").value), fam = $("lib-family").value, task = $("lib-task").value, domain = $("lib-domain").value;
   const kind = $("lib-kind").value;
   const changes = $("lib-changes").checked && $("lib-view").value === "table";
   const rows = lib.rows.filter(r => libActive.has(r.status) && (!changes || libTarget(r)) && (!kind || r.image === (kind === "image"))
@@ -1883,7 +1892,7 @@ function libVisible() {
     && (!libFilter.pack || r.packs.includes(libFilter.pack)) && (!fam || (fam === "?" ? !r.families.length && !r.error : r.families.includes(fam)))
     && (!task || r.task === task) && (!domain || r.domain === domain)
     && (!libFilter.level || String(r.complexity) === libFilter.level) && (!libFilter.month || day(r.mtime).startsWith(libFilter.month)) && (!libFilter.copies || !r.alias)
-    && (!q || [r.path, ...r.models.map(m => m.file), ...r.packs].join("\n").toLowerCase().includes(q)));
+    && found(r));
   const key = r => libSort === "status" ? LSTATES.indexOf(r.status) : libSort === "target" ? libTarget(r) : r[libSort];
   return rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * libDir || a.path.localeCompare(b.path));
 }

@@ -53,6 +53,14 @@ What changed in the toolbox and why:
 ### Release notes
 
 <details open>
+<summary><b>2026-12-04</b></summary>
+
+- **Better workflow search.** Type several words, such as `zit ups`; `-word` excludes.
+- **Workflow sources:** “behind” now means the workflows really changed and counts commits; the history graph works for folder sources.
+
+</details>
+
+<details>
 <summary><b>2026-12-03</b></summary>
 
 - **Your workflows in one place.** Browse them with tags and statistics, find and compare duplicates, move, rename or delete them. Moves and renames can be undone, deleted files go to a trash.

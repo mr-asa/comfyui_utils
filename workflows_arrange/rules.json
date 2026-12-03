@@ -105,6 +105,7 @@
         ["gemini", "Gemini"],
         ["gpt", "OpenAI|ChatGPT|GPT[-_ ]?(4|5|Image)"]
     ],
+    "search_aliases": {"zit": "z_image", "zimage": "z_image", "xl": "sdxl", "sd1.5": "sd15", "ups": "upscale", "inp": "inpaint", "outp": "outpaint", "seg": "segment"},
     "technique_dir": "techniques",
     "technique_nodes": [
         ["loops", "Loop|Iterator|Junction|For ?Each"],

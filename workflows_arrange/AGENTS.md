@@ -40,6 +40,7 @@ Images (`png`, `webp`, `jpg`) that carry a workflow are listed too; arranging or
 
 ## Extending
 
+- Short names for the GUI search (`zit`, `ups`): `search_aliases`, word → family or task.
 - New model family: add `{"name", "files", "nodes"}` to `families`. Order matters: specific patterns go first.
 - New task or folder: `task_names`, `task_nodes`, `folders`.
 - Patterns are case-insensitive regular expressions.

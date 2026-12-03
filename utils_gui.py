@@ -482,6 +482,18 @@ def partial_incoming(path: str) -> dict:
     return {"commits": commits, "files": [{"added": a, "deleted": d, "path": p} for a, d, p in stat], "error": ""}
 
 
+def partial_graph(path: str, limit: int) -> dict:
+    """The history of a partial source's branch, read from its sparse cache, with the synced commit marked."""
+    source = read_metadata(Path(path))
+    cache = PARTIAL_CACHE / _partial_cache_key(source) if source else None
+    if cache is None or not (cache / ".git").is_dir():
+        return {"commits": [], "error": "run a scan with fetch first" if source else "not a git checkout"}
+    graph = repo_graph(str(cache), limit, (f"origin/{source.branch or 'main'}",))
+    for c in graph["commits"]:
+        c["refs"] = ["synced"] if (source.synced_commit or "").startswith(c["hash"]) else []
+    return graph
+
+
 def source_status(path: str, fetch: bool) -> dict:
     """repo_status, plus the workflow sources that are not git repos (partial syncs or plain folders)."""
     if REPO_KIND.get(path) == "workflows" and not os.path.isdir(os.path.join(path, ".git")):
@@ -497,7 +509,7 @@ def source_status(path: str, fetch: bool) -> dict:
         row["last_subject"] = f"partial: {', '.join(source.paths or [])}" + (f" (synced {source.synced_commit[:8]})" if source.synced_commit else " (no sync record yet)")
         status = partial_remote_status(source, PARTIAL_CACHE) if fetch else {"state": "up-to-date" if source.synced_commit else "untracked"}
         row["state"] = status["state"]
-        row["behind"] = status.get("files", 0)
+        row["behind"] = status.get("commits", 0)
         row["error"] = status.get("error", "")
         return row
     return repo_status(path, fetch)
@@ -1139,7 +1151,7 @@ def library_view(source: str) -> dict:
     hidden = ("node_types", "hash", "pack_repos", "untagged", "core")  # only needed for the duplicate search and the pack links
     return {**result, "rows": [{k: v for k, v in r.items() if k not in hidden} for r in result["rows"]],
             "packs": library.describe_packs(result["rows"], index),
-            "local": models.locate((m["file"] for r in result["rows"] for m in r["models"]), model_index()), "families": [f["name"] for f in library.RULES["families"]], "tasks": library.TASKS}
+            "local": models.locate((m["file"] for r in result["rows"] for m in r["models"]), model_index()), "families": [f["name"] for f in library.RULES["families"]], "tasks": library.TASKS, "aliases": library.RULES["search_aliases"]}
 
 
 def library_scan_job(job: dict, source: str) -> dict:
@@ -1508,7 +1520,8 @@ class Handler(BaseHTTPRequestHandler):
                 path = str(body["path"])
                 if path not in REPO_KIND:
                     return self.send_json({"error": "unknown repository"}, 400)
-                self.send_json(repo_graph(path, int(body.get("limit", 80))) if os.path.isdir(os.path.join(path, ".git")) else {"commits": [], "error": "not a full git checkout"})
+                limit = int(body.get("limit", 80))
+                self.send_json(repo_graph(path, limit) if os.path.isdir(os.path.join(path, ".git")) else partial_graph(path, limit))
             elif self.path == "/api/repo_checkout":
                 path = str(body["path"])
                 commit = str(body.get("commit", ""))

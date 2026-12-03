@@ -432,13 +432,15 @@ def partial_remote_status(source: WorkflowSource, cache_root: Path) -> Dict[str,
         return {"state": "up-to-date", "remote": remote, "branch": branch}
     cache_dir = cache_root / _cache_key(source)
     paths = [_to_posix(p) for p in (source.paths or []) if _to_posix(p)]
-    if (cache_dir / ".git").exists():
+    if _ensure_cache(cache_dir, source.repo_url)[0]:  # without a cache there is nothing to compare with
         run_git(["fetch", "origin", branch], cwd=cache_dir)
         ok, diff = run_git(["diff", "--name-only", synced, f"origin/{branch}", "--", *paths], cwd=cache_dir)
         if ok:
-            files = [l for l in diff.splitlines() if l.strip()]
-            return {"state": "behind" if files else "up-to-date", "remote": remote, "branch": branch, "files": len(files)}
-    return {"state": "behind", "remote": remote, "branch": branch, "files": 0}
+            if not diff.strip():
+                return {"state": "up-to-date", "remote": remote, "branch": branch}
+            ok, count = run_git(["rev-list", "--count", f"{synced}..origin/{branch}", "--", *paths], cwd=cache_dir)
+            return {"state": "behind", "remote": remote, "branch": branch, "commits": int(count) if ok else 0}
+    return {"state": "behind", "remote": remote, "branch": branch}
 
 
 def partial_changes(source: WorkflowSource, cache_root: Path, old: str, new: str, limit: int = 60) -> Tuple[List[str], List[Tuple[int, int, str]]]:

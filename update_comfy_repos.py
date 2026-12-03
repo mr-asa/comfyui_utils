@@ -745,10 +745,10 @@ def incoming_changes(path: str, limit: int = 60) -> Dict[str, object]:
     return {"commits": commits, "files": files, "conflicts": conflicts, "error": "" if ok else (err or out).strip()[-300:]}
 
 
-def repo_graph(path: str, limit: int = 80) -> Dict[str, object]:
-    """Newest commits reachable from HEAD and its upstream, with parents and ref labels for drawing the branch graph."""
-    fork_ref = fork_upstream_ref(path, get_current_branch(path) or "")
-    refs = [r for r in ("HEAD", "@{u}", fork_ref) if r and run_git(["rev-parse", "--verify", "--quiet", r], cwd=path)[0]]
+def repo_graph(path: str, limit: int = 80, tips: tuple = ()) -> Dict[str, object]:
+    """Newest commits reachable from `tips` (default: HEAD and its upstream), with parents and ref labels for drawing the branch graph."""
+    tips = tips or ("HEAD", "@{u}", fork_upstream_ref(path, get_current_branch(path) or ""))
+    refs = [r for r in tips if r and run_git(["rev-parse", "--verify", "--quiet", r], cwd=path)[0]]
     ok, out, err = run_git(["log", f"--max-count={limit}", "--topo-order", "--format=%h%x1f%p%x1f%cs%x1f%D%x1f%s", *refs], cwd=path)
     commits = []
     for line in out.splitlines() if ok else []:
