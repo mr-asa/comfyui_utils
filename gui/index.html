@@ -434,8 +434,8 @@ header .spacer { flex: 1; }
   </div>
 </section>
 <section id="tab-workflows" class="tabsec" hidden>
-  <div class="subbar"><button type="button" data-wsub="library" class="on" title="Your own workflows: models, statistics, duplicates, folders">Library</button><button type="button" data-wsub="sources" title="Repositories with downloaded workflows">Sources</button></div>
-  <div class="subsec split" id="sub-wlibrary">
+  <div class="subbar"><button type="button" data-wsub="sources" class="on" title="Repositories with downloaded workflows">Sources</button><button type="button" data-wsub="library" title="Your own workflows: models, statistics, duplicates, folders">Library</button></div>
+  <div class="subsec split" id="sub-wlibrary" hidden>
   <div id="lib-tree"></div>
   <div class="vgrip" id="lib-tgrip" title="Drag to change the width of the folder tree"></div>
   <div class="panel" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden">
@@ -478,7 +478,7 @@ header .spacer { flex: 1; }
   <div class="vgrip" id="lib-vgrip" title="Drag to change the width of the details panel"></div>
   <aside class="detail" id="lib-detail"><span class="muted">Scan, then click a workflow to see its models and node packs.</span></aside>
   </div>
-  <div class="subsec split" id="sub-wsources" hidden>
+  <div class="subsec split" id="sub-wsources">
   <div class="panel" id="w-panel" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden">
     <div class="grp"><span class="gl">Scan</span>
       <button class="primary" id="w-scan">Scan</button>
@@ -1448,6 +1448,9 @@ function graphHtml(commits, base, path) {
   }).join("");
 }
 
+// scans at start are opt-in (Settings): key = "nodes" | "workflows" | "library"
+const autoScan = key => { try { return localStorage.getItem("auto-scan-" + key) === "1"; } catch (e) { return false; } };
+
 function repoTab(p, kind, tabId) {
 const RSTATES = ["conflict", "behind", "diverged", "fetch-failed", "not-git", "ahead", "untracked", "partial", "no-upstream", "up-to-date"];
 const RLABEL = {untracked: "no sync record"};
@@ -1494,7 +1497,7 @@ function watchScan(job) {
   }, logAdd, tabId);
 }
 api("/api/last_job?scope=scan-" + kind).then(last => {
-  if (!last.job || last.stale) return;
+  if (!last.job || last.stale) { if (autoScan(kind)) startScan([]); return; }
   showLog("Scan: " + (kind === "nodes" ? "ComfyUI & custom nodes" : "workflow sources"), "", "running");
   watchScan(last.job);
 }).catch(() => {});
@@ -2324,9 +2327,7 @@ async function libScan() {
     }, logAdd, "workflows");
   } catch (e) { idle(); logAdd(["Scan failed: " + e.message]); setStatus("failed"); }
 }
-// the library is read when it is first shown; a scan takes seconds, so nothing is cached between sessions
-const libAuto = () => { if (!lib && !libJob && !$("tab-workflows").hidden && !$("sub-wlibrary").hidden) libScan(); };
-document.querySelectorAll('nav button[data-tab="workflows"], button[data-wsub="library"]').forEach(b => b.addEventListener("click", libAuto));
+if (autoScan("library")) libScan();
 $("lib-scan").onclick = () => {
   if (!libJob) return libScan();
   $("lib-scan").disabled = true; $("lib-scan").textContent = "Cancelling…";
@@ -2539,6 +2540,8 @@ function setRender() {
     </tbody></table>
     <div class="srow"><button type="button" id="set-ws-add">+ add source</button><button type="button" id="set-ws-test" title="Scan every source above (unsaved edits included) and check which wheels fit the venv selected on the Pip audit tab">Test sources</button><span id="set-ws-msg" class="muted"></span></div>
     <div id="set-ws-res"></div>
+    <h3>Scan at start (this browser)</h3>
+    <div class="srow">${[["workflows", "workflow sources"], ["library", "workflow library"], ["nodes", "custom nodes (Git)"]].map(([k, t]) => `<label><input type="checkbox" data-auto="${k}" ${autoScan(k) ? "checked" : ""}> ${t}</label>`).join("")}</div>
     <h3>After adding a custom node (this browser)</h3>
     <div class="srow"><label><input type="checkbox" data-after="scan" ${afterAdd("scan") ? "checked" : ""}> refresh the Git list</label><label><input type="checkbox" data-after="audit" ${afterAdd("audit") ? "checked" : ""}> run the Pip audit</label></div>
     <h3>Updates</h3>
@@ -2578,6 +2581,7 @@ function setWire() {
   $("set-ws-add").onclick = () => { S.wheels.sources.push({type: "github", repo: "", path: ""}); setRender(); };
   $("set-ws-test").onclick = wheelsTest;
   $("set-jobs").oninput = e => S.updates.parallel_jobs = e.target.value;
+  b.querySelectorAll("[data-auto]").forEach(i => i.onchange = () => { try { localStorage.setItem("auto-scan-" + i.dataset.auto, i.checked ? "1" : "0"); } catch (e) {} });
   b.querySelectorAll("[data-after]").forEach(i => i.onchange = () => { try { localStorage.setItem("after-add-" + i.dataset.after, i.checked ? "1" : "0"); } catch (e) {} });
 }
 

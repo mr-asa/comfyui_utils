@@ -57,6 +57,7 @@ What changed in the toolbox and why:
 
 - **Better workflow search.** Type several words, such as `zit ups`; `-word` excludes.
 - **Workflow sources:** “behind” now means the workflows really changed and counts commits; the history graph works for folder sources.
+- **No scans at start** unless you tick them in Settings; Workflows opens on **Sources**.
 
 </details>
 
