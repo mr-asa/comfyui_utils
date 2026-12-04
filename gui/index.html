@@ -2434,11 +2434,12 @@ function libDups(rows) {
   const groups = lib.duplicates.map(narrowed)
     .filter(g => g.list.length > 1 && g.list.some(r => shown.has(r.path)) && (!dupKind || g.kind === dupKind) && (!dupActionable || dupSplit(g.list).extra.length))
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "exact" ? -1 : 1) || b.alike - a.alike);  // exact ones first, then the closest
-  const bulk = groups.filter(g => g.kind === "exact").flatMap(g => dupSplit(g.list).extra);
+  const bulkKind = groups.some(g => g.kind === "exact") ? "exact" : "similar";  // similar files only when no exact copy is listed
+  const bulk = groups.filter(g => g.kind === bulkKind).flatMap(g => dupSplit(g.list).extra);
   const option = (value, now, text) => `<option value="${value}" ${value === now ? "selected" : ""}>${text}</option>`;
   $("lib-other").className = "";
   $("lib-other").innerHTML = `<div class="dup dbar"><label>keep <select id="dup-keep">${option("newest", dupKeep, "the newest copy")}${option("oldest", dupKeep, "the oldest copy")}${option("original", dupKeep, "the protected original, else the newest")}</select></label>
-      <button type="button" class="primary" id="dup-all" ${bulk.length ? "" : "disabled"}>Mark all ${bulk.length} redundant exact copies</button>
+      <button type="button" class="primary" id="dup-all" ${bulk.length ? "" : "disabled"}${bulkKind === "similar" ? ' title="Similar files are not identical: compare before deleting"' : ""}>Mark all ${bulk.length} redundant ${bulkKind === "exact" ? "exact copies" : "similar files"}</button>
       <label><select id="dup-kind">${option("", dupKind, "exact and similar")}${option("exact", dupKind, "exact only")}${option("similar", dupKind, "similar only")}</select></label>
       <label title="Leave out similar files that have fewer nodes and widget values in common with the copy that stays, seeds aside">similar from <select id="dup-min">${["0", "50", "70", "80", "90", "95", "100"].map(v => option(v, dupMin, v === "0" ? "any %" : v + "%")).join("")}</select></label>
       <label title="Compare only the files that may be deleted"><input type="checkbox" id="dup-own" ${dupOwn ? "checked" : ""}> leave protected files out</label>

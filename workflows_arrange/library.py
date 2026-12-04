@@ -368,10 +368,9 @@ def diff(root: str, first: str, second: str) -> dict:
 
 
 def _layout(value, pad: str = "") -> str:
-    """JSON indented for reading line by line; what is short stays on one line."""
-    flat = json.dumps(value, ensure_ascii=False)
-    if len(flat) <= 100 or not isinstance(value, (dict, list)) or not value:
-        return flat
+    """JSON indented for reading line by line, lists of numbers on one line. The shape never depends on length: equal parts of two files look equal."""
+    if not isinstance(value, (dict, list)) or not value or isinstance(value, list) and all(type(v) in (int, float) for v in value):
+        return json.dumps(value, ensure_ascii=False)
     inner = pad + "  "
     if isinstance(value, dict):
         items, ends = [f"{json.dumps(k, ensure_ascii=False)}: {_layout(v, inner)}" for k, v in value.items()], "{}"
@@ -386,7 +385,8 @@ def text_diff(root: str, first: str, second: str) -> dict:
     raw = [Path(resolve_inside(root, rel)).read_bytes() for rel in (first, second)]
     a, b = (_layout(json.loads(r.decode("utf-8-sig"))).split("\n") for r in raw)
     rows = []
-    for tag, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    keys = ([line.rstrip(",") for line in side] for side in (a, b))  # a comma alone is no difference: something follows on one side
+    for tag, i, j, k, m in difflib.SequenceMatcher(None, *keys, autojunk=False).get_opcodes():
         for n in range(max(j - i, m - k)):
             rows.append([a[i + n] if i + n < j else None, b[k + n] if k + n < m else None, tag != "equal"])
     return {"rows": rows, "same": "bytes" if raw[0] == raw[1] else "json" if a == b else ""}
