@@ -7,6 +7,7 @@
 <link rel="icon" href="/ico/utils_gui_run.ico">
 <style>
 :root {
+  color-scheme: light dark;  /* native controls follow the theme: calendar popups, checkboxes */
   --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #e1e5ec;
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
   --accent: #3b6ef5; --ok: #1a8f4c; --warn: #b7791f; --bad: #c0392b; --info: #0e7490;
@@ -26,7 +27,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 syst
 header { flex: none; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 5px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header h1 { font-size: 14px; margin: 0 6px 0 0; }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 6px; }
-select, input[type=text], textarea, button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; line-height: 1.35; }
+select, input[type=text], input[type=date], textarea, button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; line-height: 1.35; }
 button { cursor: pointer; }
 #tagsuggest { position: fixed; z-index: 50; display: none; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 #tagsuggest div { padding: 1px 8px; font-size: 13px; line-height: 1.3; cursor: pointer; border-radius: 3px; }
@@ -206,21 +207,25 @@ main th:hover::before { background: color-mix(in srgb, var(--accent) 45%, transp
 #lib-table td.tags { white-space: normal; min-width: 240px; }
 button.tag.fam { color: var(--accent); font-weight: 600; }
 .stats { padding: 10px 12px; max-width: 1500px; }
-.tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.tile { min-width: 130px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.tile b { display: block; font-size: 20px; font-weight: 600; } .tile span { font-size: 12px; color: var(--muted); }
-button.tile { background: none; color: inherit; text-align: left; cursor: pointer; } button.tile:hover:enabled { border-color: var(--accent); } button.tile:disabled { cursor: default; opacity: 1; }
 .scard.flash { border-color: var(--accent); }
 .donut { display: flex; gap: 10px; align-items: center; } .donut > svg { flex: none; width: 92px; height: 92px; } .donut > div { flex: 1; min-width: 0; }
-.donut > svg circle { fill: none; stroke-width: 7; cursor: pointer; } .donut > svg circle:hover { stroke-width: 9; } .donut > svg text { fill: var(--text); font-size: 8px; font-weight: 600; text-anchor: middle; }
+.donut > svg circle { fill: none; stroke-width: 7; cursor: pointer; } .donut > svg circle:hover { stroke-width: 9; }
 .sdot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
-.cols { display: flex; gap: 2px; align-items: stretch; height: 112px; }
-.col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: 4px; font-size: 11px; color: var(--muted); cursor: pointer; }
-.col:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.col i { width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; } .col span { white-space: nowrap; line-height: 16px; } .col em { font-style: normal; }
+.flow svg { display: block; cursor: crosshair; } .flow svg text { fill: var(--muted); font-size: 11px; text-anchor: middle; } .flow svg line { stroke: var(--line); } .flow svg .cursor { stroke: var(--text); pointer-events: none; }
+.flow svg path { opacity: .85; stroke: var(--panel); stroke-width: .6; pointer-events: fill; } .flow svg path:hover { opacity: 1; } .flow-read { min-height: 18px; padding: 0 4px; font-size: 12px; }
+.legend button { display: inline-flex; gap: 5px; align-items: center; padding: 0 6px; border: 1px solid transparent; border-radius: 9px; background: none; color: inherit; font-size: 12px; cursor: pointer; } .legend button:hover, .legend button.on { border-color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 4px 0 0; }
+.flow svg .picking { fill: var(--accent); opacity: .18; pointer-events: none; } .flow h3 input[type=date] { padding: 0 4px; font-size: 11px; font-weight: 400; }
+.rings { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; } .rings .scard { flex: 1 1 auto; margin: 0; } .rings .donut { gap: 8px; } .rings .donut > svg { width: 48px; height: 48px; } .rings .srowb { gap: 6px; }
+.rings .totals { flex: 0 0 auto; }
+.skips { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 0 4px 4px; font-size: 12px; } .scard h3 .gear { font-size: 12px; font-weight: 400; }
+.tile { display: flex; gap: 6px; align-items: baseline; width: 100%; height: 19px; padding: 0 4px; border: none; border-radius: 4px; background: none; color: inherit; text-align: left; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.tile b { min-width: 4ch; text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; } .tile span { color: var(--muted); } .tile:hover:enabled { background: color-mix(in srgb, var(--accent) 12%, transparent); } .tile:disabled { cursor: default; opacity: 1; }
 .cards { columns: 360px; column-gap: 8px; }
 .scard { break-inside: avoid; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
-.scard h3 { display: flex; justify-content: space-between; margin: 0 0 3px; padding: 0 4px; }
+.scard h3 { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 0 0 3px; padding: 0 4px; } .scard h3 > .muted:last-child { margin-left: auto; }
+.scard h3 .chip { display: inline-flex; gap: 4px; align-items: center; padding: 0 7px; font-size: 11px; font-weight: 400; } .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+button.fold { width: 14px; padding: 0; border: none; background: none; color: var(--muted); font-size: 9px; cursor: pointer; } button.fold.open { transform: rotate(90deg); }
 .srowb { display: flex; gap: 8px; align-items: center; height: 21px; padding: 0 4px; border-radius: 4px; font-size: 12.5px; cursor: pointer; }
 .srowb:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .sname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -237,7 +242,7 @@ a.plink:hover { background: var(--chip); color: var(--text); } .plink.guess { op
 mark.mdel { background: color-mix(in srgb, var(--bad) 35%, transparent); color: inherit; border-radius: 2px; }
 mark.madd { background: color-mix(in srgb, var(--ok) 35%, transparent); color: inherit; border-radius: 2px; }
 .dbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; position: sticky; top: 0; z-index: 2; background: var(--panel); }
-.dact { flex: none; width: 70px; text-align: right; }
+.dact { flex: none; width: 125px; text-align: right; }
 button.xmark { flex: none; width: 20px; height: 20px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 4px; background: none; color: transparent; cursor: pointer; }
 button.xmark:hover:enabled { border-color: var(--bad); } button.xmark.on { background: var(--bad); border-color: var(--bad); color: #fff; } button.xmark:disabled { opacity: .3; cursor: default; }
 .trow { cursor: pointer; } .trow:hover, .trow.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -248,6 +253,14 @@ button.xmark:hover:enabled { border-color: var(--bad); } button.xmark.on { backg
 .dup a { cursor: pointer; overflow-wrap: anywhere; flex: 1; }
 #diffdlg { width: min(1100px, 96vw); } #diffbody { padding: 4px 16px 12px; overflow: auto; max-height: 70vh; font-size: 13px; }
 #diffbody table { width: 100%; table-layout: fixed; } #diffbody td { white-space: pre-wrap; overflow-wrap: anywhere; }
+#diffdlg.full { width: 98vw; max-width: 98vw; } #diffbody table.src { font: 12px/1.35 ui-monospace, Consolas, monospace; }
+#diffbody table.src td { padding: 0 6px; border: none; vertical-align: top; } #diffbody table.src td.no { color: var(--muted); text-align: right; user-select: none; }
+#diffbody table.src td.mid { border-left: 1px solid var(--line); }
+#diffbody table.src tr.differs td { background: color-mix(in srgb, var(--warn) 14%, transparent); } #diffbody table.src tr.at td { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.diffwrap { display: flex; } .diffwrap #diffbody { flex: 1; min-width: 0; }
+#diffmap { position: relative; width: 14px; margin-right: 4px; background: color-mix(in srgb, var(--line) 45%, transparent); cursor: pointer; }
+#diffmap i { position: absolute; left: 2px; right: 2px; min-height: 3px; background: var(--warn); } #diffmap i.at { background: var(--accent); min-height: 5px; z-index: 1; }
+.srchead { position: sticky; top: -4px; display: flex; gap: 10px; align-items: center; padding: 4px 0; background: var(--panel); }
 .s-new { color: var(--ok); } .s-have { color: var(--muted); } .s-move { color: var(--info); } .s-review { color: var(--warn); } .s-protected { color: var(--muted); border-style: dashed; } .s-error { color: var(--bad); }
 
 /* control rows: a small label on the left, the controls of one purpose on the right */
@@ -548,9 +561,9 @@ header .spacer { flex: 1; }
 <dialog id="diffdlg">
   <form method="dialog">
     <div style="padding:10px 16px;border-bottom:1px solid var(--line)"><b>Compare workflows</b> <span class="muted">nodes, values and links; layout is ignored</span></div>
-    <div class="grp" style="padding:6px 16px"><label><input type="checkbox" id="diff-text" checked> highlight text differences</label><span class="sep"></span><span id="diffchips" style="display:flex;flex-wrap:wrap;gap:4px"></span></div>
+    <div class="grp" style="padding:6px 16px"><label title="Both files line by line, layout and notes included"><input type="checkbox" id="diff-full"> full text</label><label><input type="checkbox" id="diff-text" checked> highlight text differences</label><span class="sep"></span><span id="diffchips" style="display:flex;flex-wrap:wrap;gap:4px"></span></div>
     <div id="diffpick"></div>
-    <div id="diffbody"></div>
+    <div class="diffwrap"><div id="diffbody"></div><div id="diffmap" title="Where the files differ. Click to jump" hidden></div></div>
     <div style="padding:8px 16px;display:flex;justify-content:flex-end;border-top:1px solid var(--line)"><button>Close</button></div>
   </form>
 </dialog>
@@ -1258,6 +1271,7 @@ async function doInstall(protect) {
   } catch (e) { finish(); setStatus("failed"); logAdd([e.message]); return; }
   finish();
   const failed = results.some(jobFailed);
+  if (!failed) pHistory.used(items.map(i => i.name));
   const inTable = data && data.venv === venv;
   if (!failed && inTable) { data.vcs.forEach(v => { if (pk.includes(v.raw)) { v.need_install = false; v.installed = "now"; } }); renderExtra(); }
   results.filter(jobFailed).forEach(j => { if (j.error) logAdd([j.error]); });
@@ -1310,7 +1324,8 @@ $("selsafe").onclick =() => { data.rows.filter(r => r.state === "safe").forEach(
 $("selsafed").onclick = () => { data.rows.filter(r => r.state === "safe-deps").forEach(r => selected.add(r.name)); render(); };
 $("selwheel").onclick = () => { data.rows.filter(r => r.state === "wheel-update").forEach(r => selected.add(r.name)); render(); };
 $("selvis").onclick = () => { visibleRows().forEach(r => selected.add(r.name)); render(); };
-$("selnone").onclick = () => { selected.clear(); render(); };
+const pTicked = () => selected;
+const pHistory = selHistory($("selnone"), () => pTicked, name => !!data && data.rows.some(r => r.name === name), () => data && render());
 ["search", "hide", "node"].forEach(id => $(id).oninput = render);
 document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; render(); });
 
@@ -1450,6 +1465,32 @@ function graphHtml(commits, base, path) {
 
 // scans at start are opt-in (Settings): key = "nodes" | "workflows" | "library"
 const autoScan = key => { try { return localStorage.getItem("auto-scan-" + key) === "1"; } catch (e) { return false; } };
+
+// What an action or Clear unticks is remembered, newest last: "Reselect" next to Clear steps back through it.
+// `current` returns the getter of the ticked set on screen, `exists` tells whether a remembered item can still be ticked.
+function selHistory(clear, current, exists, render) {
+  const past = [], back = document.createElement("button");
+  back.type = "button"; back.textContent = "Reselect"; back.title = "Tick again what the last action or Clear unticked; press again to go further back";
+  clear.after(back);
+  const find = () => past.findLastIndex(([get]) => get === current());
+  const refresh = () => back.disabled = find() < 0;
+  // unticks `keys`; `remember` differs where an action renames what it used
+  const used = (keys, remember) => {
+    const get = current(), ticked = keys.filter(k => get().has(k));
+    if (!ticked.length) return;
+    past.push([get, remember || ticked]);
+    ticked.forEach(k => get().delete(k));
+    render(); refresh();
+  };
+  back.onclick = () => {
+    const [get, keys] = past.splice(find(), 1)[0];
+    get().clear(); keys.filter(exists).forEach(k => get().add(k));
+    render(); refresh();
+  };
+  clear.onclick = () => used([...current()()]);
+  refresh();
+  return {used, refresh};
+}
 
 function repoTab(p, kind, tabId) {
 const RSTATES = ["conflict", "behind", "diverged", "fetch-failed", "not-git", "ahead", "untracked", "partial", "no-upstream", "up-to-date"];
@@ -1643,7 +1684,7 @@ $(p + "-update").onclick = async () => {
         const row = res.row;
         if (res.error) problems++; else rBranch.delete(res.path);  // reached the target branch (or there was none); a failed one keeps its pick for a retry
         if (res.changed && !j.result.dry_run) {
-          changed++; row.flash = true; rSel.delete(res.path);
+          changed++; row.flash = true;
           row.updated = `<b>${esc(res.name)}</b> updated${res.last_update_at ? " (" + esc(res.last_update_at) + ")" : ""}` + commitsHtml(res.commits, "Pulled commits", row.commit_base)
             + filesHtml(res.files) + (res.notes.length ? `<h4>Notes</h4><div class="risk">${res.notes.map(esc).join("<br>")}</div>` : "");
         } else if (res.error || res.skipped || res.notes.length) {
@@ -1651,6 +1692,7 @@ $(p + "-update").onclick = async () => {
         }
         repos[i] = row;
       });
+      if (!j.result.dry_run) picks.used(j.result.results.filter(res => !res.error).map(res => res.path));  // failed ones stay ticked for a retry
       setStatus(problems ? "failed" : "done");
       $("logsummary").textContent = `${changed} updated` + (problems ? `, ${problems} with errors` : "") + (j.result.dry_run ? " (dry run)" : "");
       rBuildChips(); rRender();
@@ -1683,7 +1725,8 @@ $(p + "-remove").onclick = async (confirmed) => {
     watch(job, j => {
       if (j.status !== "done") { logAdd([j.error || "Failed."]); setStatus("failed"); return; }
       const gone = new Set(j.result.results.filter(x => x.ok).map(x => x.path));
-      repos = repos.filter(r => !gone.has(r.path)); gone.forEach(x => rSel.delete(x));
+      picks.used([...gone]);
+      repos = repos.filter(r => !gone.has(r.path));
       const kept = j.result.results.length - gone.size;
       setStatus(kept ? "failed" : "done"); $("logsummary").textContent = `${gone.size} removed` + (kept ? `, ${kept} kept` : "");
       rBuildChips(); rRender();
@@ -1715,11 +1758,12 @@ if ($(p + "-addnodebtn")) $(p + "-addnodebtn").onclick = async () => {
 };
 $(p + "-selbehind").onclick = () => { repos.filter(r => r.state === "behind").forEach(r => rSel.add(r.path)); rRender(); };
 $(p + "-selvis").onclick = () => { rVisible().forEach(r => rSel.add(r.path)); rRender(); };
-$(p + "-selnone").onclick = () => { rSel.clear(); rRender(); };
+const ticked = () => rSel;
+const picks = selHistory($(p + "-selnone"), () => ticked, path => repos.some(r => r.path === path), rRender);
 ["search", "hide", "dirtyonly", "tag"].forEach(id => { if ($(p + "-" + id)) $(p + "-" + id).oninput = rRender; });
 document.querySelectorAll("#tab-" + tabId + " th[data-rk]").forEach(th => th.onclick = () => { rSortDir = rSortKey === th.dataset.rk ? -rSortDir : 1; rSortKey = th.dataset.rk; rRender(); });
 // the Git / Links switch hands the selection over by node name
-return {render: rRender, scan: startScan, busy: () => !!rJob, find: name => repos.find(r => r.name === name), pick: name => { const r = repos.find(x => x.name === name); if (r) { rPick(r.path); rRender(); document.querySelector(`#${p}-rows tr[data-p="${CSS.escape(r.path)}"]`)?.scrollIntoView({block: "center"}); } }, names: () => repos.length ? [...rSel].map(x => repos.find(r => r.path === x).name) : null, select: names => { rSel = new Set(repos.filter(r => names.includes(r.name)).map(r => r.path)); rRender(); }};
+return {render: rRender, scan: startScan, busy: () => !!rJob, find: name => repos.find(r => r.name === name), pick: name => { const r = repos.find(x => x.name === name); if (r) { rPick(r.path); rRender(); document.querySelector(`#${p}-rows tr[data-p="${CSS.escape(r.path)}"]`)?.scrollIntoView({block: "center"}); } }, names: () => repos.length ? [...rSel].map(x => repos.find(r => r.path === x).name) : null, used: names => picks.used(repos.filter(r => names.includes(r.name)).map(r => r.path)), select: names => { rSel = new Set(repos.filter(r => names.includes(r.name)).map(r => r.path)); rRender(); }};
 }
 const gitTab = repoTab("r", "nodes", "repos");
 repoTab("w", "workflows", "workflows");
@@ -1768,6 +1812,22 @@ function nRender() {
   $("n-selinfo").textContent = nSel.size ? `${nSel.size} selected` : "";
 }
 
+// the Links list with this node ticked and in view
+async function nShow(name) {
+  document.querySelector('nav button[data-tab="repos"]').click();
+  document.querySelector('button[data-sub="links"]').click();
+  $("n-search").value = $("n-tag").value = "";
+  $("n-hidelinked").checked = false;
+  nActive = new Set(NKINDS);
+  nSel.add(name);
+  await nLoad();
+  const box = [...$("n-rows").querySelectorAll("input[data-n]")].find(b => b.dataset.n === name);
+  if (!box) return alert(`${name} is not in the node list.`);
+  const row = box.closest("tr");
+  row.scrollIntoView({block: "center"}); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 2500);
+}
+document.querySelector('nav button[data-tab="workflows"]').addEventListener("click", () => { if (lib && $("lib-view").value === "stats") libRender(); });  // node tags may have changed meanwhile
+
 async function nAct(body, title) {
   try {
     const r = await api("/api/nodes", body);
@@ -1777,14 +1837,22 @@ async function nAct(body, title) {
   } catch (e) { showLog(title || body.action, "", "failed"); logAdd([e.message]); }
 }
 const nNames = () => [...nSel];
+const nTicked = () => nSel;
+const nHistory = selHistory($("n-selnone"), () => nTicked, name => !!nodes && nodes.rows.some(r => r.name === name), nRender);
+// an action on the ticked nodes unticks them, on the Git side of the switch too
+async function nUse(body, title) {
+  if (!await nAct(body, title)) return;
+  nHistory.used(body.names);
+  gitTab.used(body.names);
+}
 const needSel = () => nSel.size || (alert("Select nodes first."), false);
 
 $("n-refresh").onclick = nLoad;
-$("n-link").onclick = () => needSel() && nAct({action: "link", names: nNames()}, "Link nodes");
-$("n-unlink").onclick = () => needSel() && confirm(`Remove the junctions of ${nSel.size} node(s)? The repo folders stay.`) && nAct({action: "unlink", names: nNames()}, "Unlink nodes");
-$("n-invert").onclick = () => needSel() && nAct({action: "invert", names: nNames()}, "Invert links");
+$("n-link").onclick = () => needSel() && nUse({action: "link", names: nNames()}, "Link nodes");
+$("n-unlink").onclick = () => needSel() && confirm(`Remove the junctions of ${nSel.size} node(s)? The repo folders stay.`) && nUse({action: "unlink", names: nNames()}, "Unlink nodes");
+$("n-invert").onclick = () => needSel() && nUse({action: "invert", names: nNames()}, "Invert links");
 $("n-junk").onclick = () => confirm("Remove all junctions whose target folder is gone?") && nAct({action: "remove_junk", names: []}, "Remove junk links");
-$("n-move").onclick = () => needSel() && confirm(`Move ${nSel.size} real folder(s) from custom_nodes into the repo and link them back?`) && nAct({action: "move_direct", names: nNames()}, "Move direct nodes");
+$("n-move").onclick = () => needSel() && confirm(`Move ${nSel.size} real folder(s) from custom_nodes into the repo and link them back?`) && nUse({action: "move_direct", names: nNames()}, "Move direct nodes");
 $("n-papply").onclick = async () => {
   const preset = $("n-preset").value; if (!preset) return;
   const r = await nAct({action: "preset_preview", preset, names: []}, "Preset preview"); if (!r || !r.plan) return;
@@ -1833,12 +1901,11 @@ const tagSuggest = (() => {
     });
   }
 })();
-$("n-tagadd").onclick = () => needSel() && $("n-tagname").value.trim() && nAct({action: "tag_add", tag: $("n-tagname").value, names: nNames()}, "Tag nodes");
-$("n-tagdel").onclick = () => needSel() && $("n-tagname").value.trim() && nAct({action: "tag_remove", tag: $("n-tagname").value, names: nNames()}, "Untag nodes");
+$("n-tagadd").onclick = () => needSel() && $("n-tagname").value.trim() && nUse({action: "tag_add", tag: $("n-tagname").value, names: nNames()}, "Tag nodes");
+$("n-tagdel").onclick = () => needSel() && $("n-tagname").value.trim() && nUse({action: "tag_remove", tag: $("n-tagname").value, names: nNames()}, "Untag nodes");
 for (const [id, action] of [["r-tagadd", "tag_add"], ["r-tagdel", "tag_remove"]])
-  $(id).onclick = () => { const names = gitTab.names(), tag = $("r-tagname").value.trim(); names && names.length && tag ? nAct({action, tag, names}, "Tag nodes") : alert("Select repositories and type a tag."); };
+  $(id).onclick = async () => { const names = gitTab.names(), tag = $("r-tagname").value.trim(); if (!names || !names.length || !tag) return alert("Select repositories and type a tag."); if (await nAct({action, tag, names}, "Tag nodes")) { gitTab.used(names); nSel = new Set([...nSel].filter(n => !names.includes(n))); nRender(); } };
 $("n-selvis").onclick = () => { nVisible().forEach(r => nSel.add(r.name)); nRender(); };
-$("n-selnone").onclick = () => { nSel.clear(); nRender(); };
 $("n-gitscan").onclick = () => {
   if (!needSel()) return;
   if (gitTab.busy()) return alert("A Git scan is already running.");
@@ -1862,17 +1929,21 @@ document.querySelectorAll("button[data-sub]").forEach(b => b.onclick = () => {
 document.querySelectorAll("button[data-wsub]").forEach(b => b.onclick = () => {
   document.querySelectorAll("button[data-wsub]").forEach(x => x.classList.toggle("on", x === b));
   $("sub-wlibrary").hidden = b.dataset.wsub !== "library"; $("sub-wsources").hidden = b.dataset.wsub !== "sources";
+  try { localStorage.setItem("wsub", b.dataset.wsub); } catch (e) {}
 });
+try { if (localStorage.getItem("wsub") === "library") document.querySelector('button[data-wsub="library"]').click(); } catch (e) {}
+let libHistory = null;
 const LSTATES = ["move", "new", "review", "ok", "have", "protected", "error"];
 const LLABEL = {move: "misplaced", new: "new", review: "needs review", ok: "in place", have: "already have", protected: "protected", error: "not readable"};
 const L_LIMIT = 1000;  // table rows drawn at once; filters narrow the rest
 const libScans = {};  // the last result per source
 const libSource = () => $("lib-source").value;
 let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
-const libFilter = {folder: "", model: "", pack: "", level: "", month: "", copies: ""};
+const libFilter = {folder: "", model: "", pack: "", level: "", period: "", copies: ""};
 const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
 const libAbs = rel => lib.root.replace(/[\\/]+$/, "") + "\\" + rel.replaceAll("/", "\\");
 const day = s => s ? new Date(s * 1000).toLocaleDateString("sv") : "";
+const inPeriod = (r, period) => { const [from, to] = period.split("…"), d = day(r.mtime); return d >= from && d <= to; };  // "2026-11-01…2026-11-30"
 const baseName = f => f.split("/").pop();
 const modelKey = f => baseName(f).toLowerCase();  // authors keep the same file in different subfolders
 const mainModels = r => r.models.filter(m => m.kind === "diffusion");
@@ -1894,7 +1965,7 @@ function libVisible() {
     && (!libFilter.folder || (libFilter.folder === "/" ? !r.dir : r.path.startsWith(libFilter.folder + "/"))) && (!libFilter.model || r.models.some(m => modelKey(m.file) === libFilter.model))
     && (!libFilter.pack || r.packs.includes(libFilter.pack)) && (!fam || (fam === "?" ? !r.families.length && !r.error : r.families.includes(fam)))
     && (!task || r.task === task) && (!domain || r.domain === domain)
-    && (!libFilter.level || String(r.complexity) === libFilter.level) && (!libFilter.month || day(r.mtime).startsWith(libFilter.month)) && (!libFilter.copies || !r.alias)
+    && (!libFilter.level || String(r.complexity) === libFilter.level) && (!libFilter.period || inPeriod(r, libFilter.period)) && (!libFilter.copies || !r.alias)
     && found(r));
   const key = r => libSort === "status" ? LSTATES.indexOf(r.status) : libSort === "target" ? libTarget(r) : r[libSort];
   return rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * libDir || a.path.localeCompare(b.path));
@@ -1957,7 +2028,7 @@ function libRender() {
   if (!lib) return;
   const rows = libVisible(), view = $("lib-view").value;
   $("lib-count").textContent = `${rows.length} of ${lib.rows.length}` + (view === "table" && rows.length > L_LIMIT ? `, first ${L_LIMIT} shown` : "");
-  $("lib-active").innerHTML = ["model", "pack", "level", "month", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
+  $("lib-active").innerHTML = ["model", "pack", "level", "period", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
   $("lib-active").querySelectorAll("[data-clear]").forEach(c => c.onclick = () => { libFilter[c.dataset.clear] = ""; libRender(); });
   $("lib-table").hidden = view !== "table"; $("lib-other").hidden = view === "table";
   $("lib-selmove").hidden = $("lib-changes-l").hidden = view !== "table";
@@ -2018,7 +2089,7 @@ function popShow(button, name, hint, body) {
 function packShow(button) {
   const id = button.dataset.pack, p = lib.packs[id], q = encodeURIComponent(id);
   const github = p.repo ? popLink(p.repo, p.repo, ICON_GITHUB) : popLink("https://github.com/search?type=repositories&q=" + q, "Repository unknown: search GitHub", ICON_GITHUB, "guess");
-  popShow(button, id, packWhere(id)[1], `<div class="wsearch">Open: ${popLink(p.registry, "Comfy registry", '<img src="/ico/run_comfyui.ico" alt="registry">')}${github}${popLink("https://www.google.com/search?q=" + q + "+ComfyUI", "Search the web", ICON_SEARCH)}</div>`);
+  popShow(button, id, packWhere(id)[1], (p.folder ? `<div class="wpath mono"><span>${esc(p.folder)}</span><button type="button" class="link" data-copy="${esc(p.folder)}">copy</button></div>` : "") + `<div class="wsearch">Open: ${popLink(p.registry, "Comfy registry", '<img src="/ico/run_comfyui.ico" alt="registry">')}${github}${popLink("https://www.google.com/search?q=" + q + "+ComfyUI", "Search the web", ICON_SEARCH)}</div>`);
 }
 function whereShow(button) {
   const name = baseName(button.dataset.where), hit = lib.local[modelKey(name)];
@@ -2034,10 +2105,114 @@ document.addEventListener("click", e => {  // before the rows the icons sit in t
 }, true);
 const ICON_CIVITAI = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="#228be6" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 1.2 14 4.6v6.8L8 14.8 2 11.4V4.6z"/><path d="M10.4 6.4 8 5 5.4 6.5v3L8 11l2.4-1.4"/></svg>';
 const ICON_SEARCH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>';
+const levelColor = l => `color-mix(in srgb, var(--accent) ${20 * l}%, var(--line))`;  // complexity is ordered: one hue
+const FLOW_CATEGORY = {
+  family: r => r.used_families.length > 1 ? "several" : r.used_families[0] || "unknown",
+  task: r => r.task || "unknown",
+  level: r => "L" + r.complexity,
+};
+// when the files were last changed, as a stream over the days: a band per category, smoothed
+function flowCard(rows) {
+  const dayOf = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const dates = rows.filter(r => r.mtime).map(r => [r, dayOf(day(r.mtime))]);
+  if (!dates.length) return "";
+  const newest = new Date(Math.max(...dates.map(([, d]) => d)));
+  const end = flow.range === "custom" ? dayOf(flow.to) : newest;
+  const start = flow.range === "custom" ? dayOf(flow.from) : flow.range === "all" ? new Date(Math.min(...dates.map(([, d]) => d))) : new Date(end.getFullYear(), end.getMonth(), end.getDate() - (flow.range === "month" ? 30 : 364));
+  const index = d => Math.round((d - start) / 864e5), N = Math.max(2, index(end) + 1);
+  const of = FLOW_CATEGORY[flow.by], perDay = new Map();
+  dates.forEach(([r, d]) => {
+    const i = index(d);
+    if (i < 0 || i >= N) return;
+    const v = of(r);
+    if (!perDay.has(v)) perDay.set(v, new Array(N).fill(0));
+    perDay.get(v)[i]++;
+  });
+  const total = v => (perDay.get(v) || []).reduce((a, n) => a + n, 0);
+  const all = [...perDay.keys()].sort(flow.by === "level" ? undefined : (a, b) => total(b) - total(a));
+  const top = flow.by === "level" || all.length <= DONUT_MAX + 1 ? all : all.slice(0, DONUT_MAX);
+  const on = flowOn || new Set(top.length < all.length ? [...top, "other"] : top);
+  const named = all.filter(v => on.has(v)), rest = flow.by === "level" ? [] : all.filter(v => !on.has(v));  // "other" = what is not on by name
+  if (rest.length) {
+    const sum = new Array(N).fill(0);
+    rest.forEach(v => perDay.get(v).forEach((n, i) => sum[i] += n));
+    perDay.set("other", sum);
+  }
+  const shown = rest.length && on.has("other") ? [...named, "other"] : named;
+  [...flowSlot.keys()].forEach(v => { if (!named.includes(v)) flowSlot.delete(v); });
+  const taken = new Set(flowSlot.values());
+  let slot = 0;
+  named.forEach(v => { if (!flowSlot.has(v)) { while (taken.has(slot)) slot++; flowSlot.set(v, slot); taken.add(slot); } });
+  const color = v => flow.by === "level" ? levelColor(+v.slice(1)) : v === "other" ? "var(--muted)"
+    : v === "unknown" ? "color-mix(in srgb, var(--muted) 45%, var(--panel))"
+    : flowSlot.get(v) < DONUT_MAX ? `var(--s${flowSlot.get(v) + 1})` : `hsl(${Math.round(flowSlot.get(v) * 137.5) % 360} 55% 55%)`;  // past the palette: hues spread apart
+  const W = Math.max(500, Math.min($("lib-other").clientWidth, 1500) - 40), H = 230, TOP = 6, BOTTOM = 18;
+  const [unit, unitName] = N <= 62 ? [1, "day"] : N <= 800 ? [7, "week"] : [30, "month"];  // what the height of a band counts
+  const sigma = Math.max(.8, N / (N <= 800 ? 73 : 90));
+  const S = Math.min(500, Math.floor(W / 3)), reach = Math.ceil(3 * sigma);
+  // each sample is a weighted average of the days around it, so the bands never cross and the edges do not sag
+  const samples = shown.map(v => Array.from({length: S}, (_, k) => {
+    const t = k * (N - 1) / (S - 1);
+    let sum = 0, weight = 0;
+    for (let d = Math.max(0, Math.floor(t - reach)); d <= Math.min(N - 1, Math.ceil(t + reach)); d++) {
+      const w = Math.exp(-((t - d) ** 2) / (2 * sigma * sigma));
+      sum += w * perDay.get(v)[d]; weight += w;
+    }
+    return unit * sum / weight;
+  }));
+  const peak = Math.max(1e-9, ...Array.from({length: S}, (_, k) => samples.reduce((a, s) => a + s[k], 0)));
+  const x = t => t * W / (N - 1), y = n => H - BOTTOM - n * (H - TOP - BOTTOM) / peak, base = new Array(S).fill(0);
+  const bands = shown.map((v, j) => {
+    const point = (n, k) => `${x(k * (N - 1) / (S - 1)).toFixed(1)},${y(n).toFixed(1)}`;
+    const low = base.map(point);
+    samples[j].forEach((n, k) => base[k] += n);
+    return `<path fill="${color(v)}" data-cat="${esc(v)}" d="M${base.map(point).join(" L")} L${low.reverse().join(" L")} Z"></path>`;
+  }).join("");
+  let ticks = "", free = 0;
+  for (let i = 0; i < N; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    if (N <= 62 ? N > 16 && d.getDay() !== 1 : d.getDate() !== 1) continue;
+    const label = N <= 62 ? d.toLocaleDateString("en", {day: "numeric", month: "short"}) : d.getMonth() ? d.toLocaleDateString("en", {month: "short"}) : String(d.getFullYear());
+    if (x(i) < free || x(i) > W - 20) continue;
+    free = x(i) + 45;
+    ticks += `<line x1="${x(i)}" x2="${x(i)}" y1="${TOP}" y2="${H - BOTTOM}"/><text x="${Math.max(18, x(i))}" y="${H - 4}">${label}</text>`;
+  }
+  flowData = {start, N, W, unit, perDay, shown, color, on, all, hint: `height: files per ${unitName}, smoothed · peak ≈ ${Math.round(peak)} · click a band to open its files, drag across to zoom`};
+  const chips = (key, options) => `<span class="chips">${options.map(([v, t]) => `<button type="button" class="chip ${flow[key] === v ? "on" : ""}" data-flow="${key}:${v}">${t}</button>`).join("")}</span>`;
+  const entry = (v, n) => `<button type="button" class="${on.has(v) ? "on" : ""}" data-pickcat="${esc(v)}" title="Click: show or hide. Alt+click: only this one">`
+    + `<i class="sdot" style="${shown.includes(v) ? `background:${color(v)}` : "border:1px solid var(--muted)"}"></i>${esc(v)} <em class="muted">${n}</em></button>`;
+  const legend = '<button type="button" class="link" data-flowset="all" title="Switch every one on">All</button><button type="button" class="link" data-flowset="top" title="The biggest ones and the rest as other">Top</button>'
+    + all.map(v => entry(v, total(v))).join("") + (rest.length ? entry("other", rest.reduce((a, v) => a + total(v), 0)) : "");
+  const sum = shown.reduce((a, v) => a + total(v), 0), iso = d => d.toLocaleDateString("sv");
+  const date = (key, d) => `<input type="date" data-flowdate="${key}" value="${iso(d)}" title="${key === "from" ? "First" : "Last"} day shown">`;
+  return `<div class="scard flow" data-card="Modified"><h3>Modified${chips("range", [["month", "month"], ["year", "year"], ["all", "all"]])}${date("from", start)}–${date("to", end)}<span class="muted">by</span>${chips("by", [["family", "model families"], ["task", "tasks"], ["level", "complexity"]])}`
+    + `<span class="muted">${sum} workflow(s)${flow.range === "custom" ? ' <button type="button" class="link" data-flowopen>open these dates</button>' : ""}</span></h3>`
+    + `<div class="flow-read muted">${flowData.hint}</div><svg width="${W}" height="${H}">${ticks}${bands}<line class="cursor" y1="${TOP}" y2="${H - BOTTOM}" visibility="hidden"/><rect class="picking" y="${TOP}" height="${H - TOP - BOTTOM}" width="0"/></svg>`
+    + `<div class="legend">${legend}</div></div>`;
+}
+
+// the days around the cursor: {from, to, counts: [[category, files]]}, the real numbers behind the smoothed bands
+function flowAt(e) {
+  const {start, N, W, unit, perDay, shown} = flowData;
+  const t = (e.clientX - e.currentTarget.getBoundingClientRect().left) * (N - 1) / W;
+  const first = Math.max(0, Math.min(N - unit, Math.round(t - (unit - 1) / 2))), last = Math.min(N - 1, first + unit - 1);
+  const date = i => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i).toLocaleDateString("sv");
+  const counts = shown.map(v => [v, perDay.get(v).slice(first, last + 1).reduce((a, n) => a + n, 0)]).filter(([, n]) => n);
+  return {from: date(first), to: date(last), counts};
+}
+
 // statistics of what the filters leave; a click on a row narrows the table to it
 const STAT_ROWS = 8, DONUT_MAX = 6;
 const LCOLOR = {move: "var(--info)", new: "var(--accent)", review: "var(--warn)", ok: "var(--ok)", have: "var(--s5)", protected: "var(--muted)", error: "var(--bad)"};
 const statOpen = new Set();  // cards showing their whole list
+const statOff = new Set();  // "card\nstate" of the availability chips that are not pressed
+const stored = (key, fallback) => { try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; } };
+const flow = {range: stored("flow-range", "year"), by: stored("flow-by", "family")};
+let flowOn = null;  // the categories switched on in the legend; null = the biggest ones and "other"
+const flowSlot = new Map();  // shown category -> colour slot, kept while it stays on
+let flowData = null;  // what the drawn chart shows, for the cursor
+const skipTags = new Set(JSON.parse(stored("unused-skip-tags", "[]")));  // unused packs with these tags are not listed
+let skipOpen = false, skipAsked = false;
 function libStats(rows) {
   rows = rows.filter(r => !r.alias);
   const count = lists => {
@@ -2046,65 +2221,161 @@ function libStats(rows) {
     return [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
   };
   const shortName = v => baseName(String(v)).replace(/\.(safetensors|gguf|ckpt|pth?|sft|bin|onnx)$/i, "");
-  const box = (title, head, body) => `<div class="scard" data-card="${title}"><h3>${title}<span class="muted">${head}</span></h3>${body}</div>`;
-  const row = (v, n, apply, label, mark, tail) => `<div class="srowb" data-apply="${apply}" data-v="${esc(v)}" title="${esc(v)}: ${n} workflow(s)">${mark}${apply === "model" ? whereIcon(v) : apply === "pack" ? packIcon(v) : ""}<span class="sname">${esc(label)}</span>${tail}<span class="snum">${n}</span></div>`;
+  const box = (title, head, body, extra = "", fold = "") => `<div class="scard" data-card="${title}"><h3>${fold}${title}${extra}<span class="muted">${head}</span></h3>${body}</div>`;
+  const row = (v, n, apply, label, mark, tail, pick) => `<div class="srowb" data-apply="${pick}" data-v="${esc(v)}" title="${esc(v)}${n === "" ? "" : `: ${n} workflow(s)`}">${mark}${apply === "model" ? whereIcon(v) : apply === "pack" ? packIcon(v) : ""}<span class="sname">${esc(label)}</span>${n === "" ? "" : tail}<span class="snum">${n}</span></div>`;
+  // chips that show or hide the rows by whether the model or pack is here
+  const STATE_NAMES = {model: {have: "installed", similar: "similar", missing: "search"}, pack: {have: "installed", similar: "in storage", missing: "missing"}};
+  const stateOf = (apply, v) => apply === "pack" ? packWhere(v)[0] : lib.local[modelKey(v)]?.state || "missing";
+  const rings = [];  // the donuts, set side by side above the lists
   // a few values make a donut, longer lists ranked bars
-  const card = (title, best, apply, {label = shortName, color, head = best.length, total = false} = {}) => {
-    if (!best.length) return "";
-    if (best.length > 1 && best.length <= DONUT_MAX) {
+  const card = (title, all, apply, {label = shortName, color, head, pick = apply, tools = "", intro = ""} = {}) => {
+    if (!all.length && !tools) return "";
+    let best = all, chips = "";
+    if (STATE_NAMES[apply]) {
+      const states = new Map(all.map(([v]) => [v, stateOf(apply, v)])), present = Object.keys(STATE_NAMES[apply]).filter(s => [...states.values()].includes(s));
+      if (present.length > 1) {
+        chips = `<span class="chips">${present.map(s => `<button type="button" class="chip ${statOff.has(title + "\n" + s) ? "" : "on"}" data-off="${esc(title + "\n" + s)}" title="Show or hide these"><span>${WHERE[s][0] || ICON_SEARCH}</span>${STATE_NAMES[apply][s]} ${[...states.values()].filter(x => x === s).length}</button>`).join("")}</span>`;
+        best = all.filter(([v]) => !statOff.has(title + "\n" + states.get(v)));
+      }
+    }
+    head ??= best.length;
+    if (all.length > 1 && all.length <= DONUT_MAX && pick !== "node") {
       const sum = best.reduce((a, [, n]) => a + n, 0), colors = best.map(([v], i) => v === "unknown" ? "var(--muted)" : color ? color(v) : `var(--s${i + 1})`);
       let from = 0;
       const slices = best.map(([v, n], i) => {
         const size = 100 * n / sum, arc = Math.max(.5, size - .8), at = 25 - from;  // .8 is the gap between slices; 25 starts at the top
         from += size;
-        return `<circle cx="21" cy="21" r="15.9155" stroke="${colors[i]}" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${at}" data-apply="${apply}" data-v="${esc(v)}"><title>${esc(label(v))}: ${n} workflow(s)</title></circle>`;
+        return `<circle cx="21" cy="21" r="15.9155" stroke="${colors[i]}" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${at}" data-apply="${pick}" data-v="${esc(v)}"><title>${esc(label(v))}: ${n} workflow(s)</title></circle>`;
       }).join("");
-      return box(title, head, `<div class="donut"><svg viewBox="0 0 42 42">${slices}${total ? `<text x="21" y="24">${sum}</text>` : ""}</svg><div>`
-        + best.map(([v, n], i) => row(v, n, apply, label(v), `<i class="sdot" style="background:${colors[i]}"></i>`, "")).join("") + "</div></div>");
+      rings.push(box(title, head, `<div class="donut"><svg viewBox="0 0 42 42">${slices}</svg><div>`
+        + best.map(([v, n], i) => row(v, n, apply, label(v), `<i class="sdot" style="background:${colors[i]}"></i>`, "", pick)).join("") + "</div></div>", chips));
+      return "";
     }
-    const open = statOpen.has(title), max = Math.max(...best.map(([, n]) => n));
-    return box(title, head, (open ? best : best.slice(0, STAT_ROWS)).map(([v, n]) => row(v, n, apply, label(v), "", `<span class="strack"><i style="width:${Math.max(2, 100 * n / max)}%"></i></span>`)).join("")
-      + (best.length > STAT_ROWS ? `<button type="button" class="link" data-more="${title}">${open ? "show less" : `show all ${head}`}</button>` : ""));
-  };
-  // values with a natural order
-  const columns = (title, items, apply, every) => {
-    const max = Math.max(...items.map(x => x.n));
-    return max ? box(title, "", `<div class="cols">` + items.map(x => `<div class="col" data-apply="${apply}" data-v="${x.v}" title="${esc(x.title)}: ${x.n} workflow(s)"><em>${every || x.n === max ? x.n : ""}</em><i style="height:${x.n ? Math.max(2, 74 * x.n / max) : 0}px"></i><span>${x.label}</span></div>`).join("") + "</div>") : "";
+    const open = statOpen.has(title), long = best.length > STAT_ROWS, max = Math.max(...best.map(([, n]) => n));
+    return box(title, head, intro + (open ? best : best.slice(0, STAT_ROWS)).map(([v, n]) => row(v, n, apply, label(v), "", `<span class="strack"><i style="width:${Math.max(2, 100 * n / max)}%"></i></span>`, pick)).join("")
+      + (long ? `<button type="button" class="link" data-more="${title}">${open ? "show less" : `show all ${head}`}</button>` : ""),
+      tools + chips, long ? `<button type="button" class="fold ${open ? "open" : ""}" data-more="${title}" title="${open ? "show less" : "show all"}" aria-expanded="${open}">▶</button>` : "");
   };
   const models = kind => count(rows.map(r => r.models.filter(m => m.kind === kind).map(m => modelKey(m.file))));
   const good = rows.filter(r => !r.error), families = count(good.map(r => r.families.length ? r.families : ["unknown"])), base = models("diffusion");
   const known = families.filter(([f]) => f !== "unknown").length, unreadable = rows.filter(r => r.status === "error").length;
   const packs = count(rows.map(r => r.packs)), missing = packs.filter(([id]) => lib.packs[id].state === "missing");
-  const levels = [1, 2, 3, 4, 5].map(l => ({v: l, n: good.filter(r => r.complexity === l).length, label: "L" + l, title: "complexity " + l}));
-  const perMonth = new Map(count(good.map(r => [day(r.mtime).slice(0, 7)])));
-  const last = [...perMonth.keys()].sort().pop();
-  const months = !last ? [] : Array.from({length: 12}, (_, i) => {
-    const d = new Date(+last.slice(0, 4), +last.slice(5) - 12 + i, 1), v = d.toLocaleDateString("sv").slice(0, 7);
-    return {v, n: perMonth.get(v) || 0, label: d.toLocaleDateString("en", {month: "short"}), title: d.toLocaleDateString("en", {month: "long", year: "numeric"})};
-  });
+  const levels = [1, 2, 3, 4, 5].map(l => [l, good.filter(r => r.complexity === l).length]).filter(([, n]) => n);
   const tile = (n, label, go = "") => `<button type="button" class="tile" data-go="${go}" ${go && n ? "" : "disabled"}><b>${n.toLocaleString("en")}</b><span>${label}</span></button>`;
-  $("lib-other").className = "stats";
-  $("lib-other").innerHTML = `<div class="tiles">${tile(rows.length - unreadable, "workflows", "good")}${tile(unreadable, "not readable", "error")}${tile(known, "model families", "Model families")}${tile(base.length, "base model files", "Base models")}${tile(packs.length, "node packs", "Custom node packs")}${tile(missing.length, "packs not downloaded", "Node packs not downloaded")}</div>${WHERE_HINT}<div class="cards">`
-    + card("Model families", families, "family", {head: known, label: v => v === "unknown" ? "unknown family" : v}) + card("Tasks", count(good.map(r => [r.task])), "task")
-    + card("Domains", count(good.map(r => [r.domain])), "domain", {total: true})
-    + card("State", count(good.map(r => [r.status])), "status", {total: true, label: v => LLABEL[v], color: v => LCOLOR[v]})
-    + card("Stored as", count(good.map(r => [r.image ? "image" : "json"])), "kind", {total: true, label: v => v === "image" ? "image" : "JSON"})
-    + columns("Complexity", levels, "level", true) + columns("Modified, last 12 months", months, "month", false)
+  // the tags live with the nodes of the Custom nodes tab
+  if (lib.unused.length && !nodes && !skipAsked) { skipAsked = true; nLoad().then(() => $("lib-view").value === "stats" && libRender()); }
+  const idle = lib.unused.filter(id => !nodeTags(id).some(t => skipTags.has(t)));
+  const gear = !lib.unused.length ? "" : `<button type="button" class="link gear" data-gear title="Hide packs by their tags, e.g. ones that only change the interface">⚙${idle.length < lib.unused.length ? ` ${lib.unused.length - idle.length} hidden` : ""}</button>`;
+  const skips = !skipOpen ? "" : `<div class="skips muted">hide packs tagged: ${(nodes?.tags || []).map(t => `<label><input type="checkbox" data-skip="${esc(t)}" ${skipTags.has(t) ? "checked" : ""}> ${esc(t)} ${lib.unused.filter(id => nodeTags(id).includes(t)).length}</label>`).join("") || "no tags yet: add them in Custom nodes → Links"}</div>`;
+  const lists = card("Model families", families, "family", {head: known, label: v => v === "unknown" ? "unknown family" : v}) + card("Tasks", count(good.map(r => [r.task])), "task")
+    + card("Domains", count(good.map(r => [r.domain])), "domain")
+    + card("State", count(good.map(r => [r.status])), "status", {label: v => LLABEL[v], color: v => LCOLOR[v]})
+    + card("Stored as", count(good.map(r => [r.image ? "image" : "json"])), "kind", {label: v => v === "image" ? "image" : "JSON"})
+    + card("Complexity", levels, "level", {label: v => "L" + v, color: levelColor})
     + card("Base models", base, "model") + card("LoRAs", models("lora"), "model") + card("ControlNets", models("controlnet"), "model")
     + card("VAEs", models("vae"), "model") + card("Text encoders", models("text_encoder"), "model") + card("Upscalers", models("upscaler"), "model")
-    + card("Node packs not downloaded", missing, "pack") + card("Custom node packs", packs, "pack") + "</div>";
+    + card("Custom node packs", packs, "pack")
+    + card("Node packs no workflow uses", idle.map(id => [id, ""]), "pack", {label: v => v, pick: "node", tools: gear, intro: skips});
+  $("lib-other").className = "stats";
+  const totals = [tile(rows.length - unreadable, "workflows", "good"), tile(unreadable, "not readable", "error"), tile(known, "model families", "Model families"), tile(base.length, "base model files", "Base models"),
+    tile(packs.length, "node packs", "Custom node packs"), tile(missing.length, "packs not downloaded", "missing"), tile(idle.length, "packs unused", "Node packs no workflow uses")];
+  const stream = flowCard(good);  // measures the page, so it is built while the old content still holds the scroll position
+  $("lib-other").innerHTML = `<div class="rings"><div class="scard totals">${totals.join("")}</div>${rings.join("")}</div>${stream}${WHERE_HINT}<div class="cards">${lists}</div>`;
   // the table opens what was counted: without the images whose workflow a JSON file already holds
   const showTable = () => { libFilter.copies = lib.rows.some(r => r.alias) ? "hidden" : ""; $("lib-view").value = "table"; libOptions(); libRender(); };
-  $("lib-other").querySelectorAll("[data-more]").forEach(b => b.onclick = () => { statOpen.has(b.dataset.more) ? statOpen.delete(b.dataset.more) : statOpen.add(b.dataset.more); libStats(libVisible()); });
+  // redraws with the card of the clicked control where it was: the columns of the lists rebalance
+  const redraw = control => {
+    const was = control.closest(".scard"), title = was.dataset.card, top = was.getBoundingClientRect().top;
+    libStats(libVisible());
+    $("lib-other").parentElement.scrollTop += $("lib-other").querySelector(`[data-card="${title}"]`).getBoundingClientRect().top - top;
+  };
+  $("lib-other").querySelectorAll("[data-more]").forEach(b => b.onclick = () => { statOpen.has(b.dataset.more) ? statOpen.delete(b.dataset.more) : statOpen.add(b.dataset.more); redraw(b); });
   // a tile of files opens them in the table, a tile of values opens the whole list of its card
   $("lib-other").querySelectorAll("button[data-go]").forEach(b => b.onclick = () => {
-    const go = b.dataset.go;
+    let go = b.dataset.go;
     if (go === "good" || go === "error") { libActive = new Set(LSTATES.filter(s => (s === "error") === (go === "error"))); return showTable(); }
+    if (go === "missing" || go === "Custom node packs") {  // the same list, with or without the packs that are here
+      go = "Custom node packs";
+      for (const s of ["have", "similar", "missing"]) statOff[b.dataset.go === "missing" && s !== "missing" ? "add" : "delete"](go + "\n" + s);
+    }
     statOpen.add(go); libStats(libVisible());
     const found = $("lib-other").querySelector(`[data-card="${go}"]`);
     found.scrollIntoView({block: "nearest"}); found.classList.add("flash"); setTimeout(() => found.classList.remove("flash"), 1500);
   });
-  $("lib-other").querySelectorAll("[data-apply]").forEach(x => x.onclick = () => {
+  const cog = $("lib-other").querySelector("[data-gear]");
+  if (cog) cog.onclick = () => { skipOpen = !skipOpen; redraw(cog); };
+  $("lib-other").querySelectorAll("[data-skip]").forEach(c => c.onchange = () => {
+    c.checked ? skipTags.add(c.dataset.skip) : skipTags.delete(c.dataset.skip);
+    try { localStorage.setItem("unused-skip-tags", JSON.stringify([...skipTags])); } catch (e) {}
+    redraw(c);
+  });
+  $("lib-other").querySelectorAll("[data-off]").forEach(b => b.onclick = () => { statOff.has(b.dataset.off) ? statOff.delete(b.dataset.off) : statOff.add(b.dataset.off); redraw(b); });
+  $("lib-other").querySelectorAll("[data-flow]").forEach(b => b.onclick = () => {
+    const [key, v] = b.dataset.flow.split(":");
+    flow[key] = v;
+    if (key === "by") { flowOn = null; flowSlot.clear(); }
+    try { localStorage.setItem("flow-" + key, v); } catch (e) {}  // dates picked by hand last only as long as the page
+    libStats(libVisible());
+  });
+  $("lib-other").querySelectorAll("[data-pickcat]").forEach(b => b.onclick = e => {
+    const v = b.dataset.pickcat;
+    if (e.altKey) flowOn = new Set([v]);
+    else {
+      flowOn = new Set(flowData.on);
+      flowOn.delete(v) || flowOn.add(v);
+    }
+    libStats(libVisible());
+  });
+  $("lib-other").querySelectorAll("[data-flowset]").forEach(b => b.onclick = () => {
+    flowOn = b.dataset.flowset === "all" ? new Set(flowData.all) : null;
+    libStats(libVisible());
+  });
+  const zoom = (from, to) => { Object.assign(flow, {range: "custom", from: from < to ? from : to, to: from < to ? to : from}); libStats(libVisible()); };
+  const dates = [...$("lib-other").querySelectorAll("[data-flowdate]")];
+  dates.forEach(i => i.onchange = () => { if (dates.every(x => x.value)) zoom(dates[0].value, dates[1].value); });
+  const open = $("lib-other").querySelector("[data-flowopen]");
+  if (open) open.onclick = () => { libFilter.period = flow.from + "…" + flow.to; libActive.delete("error"); showTable(); };
+  const svg = $("lib-other").querySelector(".flow svg");
+  if (svg) {
+    const read = $("lib-other").querySelector(".flow-read"), cursor = svg.querySelector(".cursor");
+    svg.onmousemove = e => {
+      const at = flowAt(e), px = e.clientX - svg.getBoundingClientRect().left;
+      cursor.setAttribute("x1", px); cursor.setAttribute("x2", px); cursor.setAttribute("visibility", "visible");
+      read.innerHTML = `${at.from}${at.to === at.from ? "" : " … " + at.to}: <b>${at.counts.reduce((a, [, n]) => a + n, 0)}</b> `
+        + at.counts.sort((a, b) => b[1] - a[1]).map(([v, n]) => `<i class="sdot" style="display:inline-block;background:${flowData.color(v)}"></i> ${esc(v)} ${n}`).join(" · ");
+    };
+    svg.onmouseleave = () => { cursor.setAttribute("visibility", "hidden"); read.textContent = flowData.hint; };
+    let dragged = false;
+    svg.onmousedown = e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const left = svg.getBoundingClientRect().left, x0 = e.clientX - left, picking = svg.querySelector(".picking");
+      const at = ev => Math.max(0, Math.min(flowData.W, ev.clientX - left));
+      const move = ev => { picking.setAttribute("x", Math.min(x0, at(ev))); picking.setAttribute("width", Math.abs(at(ev) - x0)); };
+      const up = ev => {
+        removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+        dragged = Math.abs(at(ev) - x0) >= 5;
+        if (!dragged) return picking.setAttribute("width", 0);  // a plain click
+        const day = px => { const d = new Date(flowData.start); d.setDate(d.getDate() + Math.round(px * (flowData.N - 1) / flowData.W)); return d.toLocaleDateString("sv"); };
+        zoom(day(x0), day(at(ev)));
+      };
+      addEventListener("mousemove", move); addEventListener("mouseup", up);
+    };
+    // a band opens the files of the days under the cursor, and its category where the table can filter by it
+    svg.onclick = e => {
+      const v = e.target.dataset.cat;
+      if (!v || dragged) return;
+      const at = flowAt({clientX: e.clientX, currentTarget: svg});
+      if (!at.counts.some(([c]) => c === v)) return;  // smoothing draws a band a little beyond its files
+      libFilter.period = at.from + "…" + at.to;
+      if (flow.by === "level") libFilter.level = v.slice(1);
+      else if (v !== "other" && v !== "several") $("lib-" + flow.by).value = flow.by === "family" && v === "unknown" ? "?" : v;
+      libActive.delete("error");
+      showTable();
+    };
+  }
+  $("lib-other").querySelectorAll('[data-apply="node"]').forEach(x => x.onclick = () => nShow(x.dataset.v));
+  $("lib-other").querySelectorAll('[data-apply]:not([data-apply="node"])').forEach(x => x.onclick = () => {
     const kind = x.dataset.apply, v = x.dataset.v;
     if (kind === "model") libFilter.model = modelKey(v);
     else if (kind === "status") libActive = new Set([v]);
@@ -2121,7 +2392,7 @@ const dupMark = r => `<button type="button" class="xmark ${dupMarks.has(r.path) 
 function dupWireMarks(root, after = () => {}) {
   root.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { const x = b.dataset.x; dupMarks.has(x) ? dupMarks.delete(x) : dupMarks.add(x); libRender(); after(); });
 }
-let dupKeep = "newest", dupKind = "", dupActionable = true;
+let dupKeep = "newest", dupKind = "", dupActionable = true, dupOwn = stored("dup-own", "") === "1", dupMin = stored("dup-min", "0");
 // newest first: by the version in the file names when every copy has one, else by date
 function dupSorted(group, byPath) {
   const list = group.paths.map(p => byPath.get(p)), versions = list.every(r => r.version);
@@ -2133,33 +2404,69 @@ function dupSplit(list) {
   return {keeper, extra: list.filter(r => r !== keeper && !r.locked)};
 }
 
-// what the others are compared with: the copy that stays, the keeper unless it is marked for deletion
+// the copy that stays: the keeper unless it is marked for deletion
 const dupBase = list => { const {keeper} = dupSplit(list); return [keeper, ...list].find(r => !dupMarks.has(r.path)) || keeper; };
+
+const dupRefs = new Map();  // group -> the file picked by hand to compare the others with
+const dupRef = g => g.list.find(r => r.path === dupRefs.get(g.id)) || dupBase(g.list);
+
+// the share of nodes and widget values two files have in common, seeds aside
+function dupAlike(first, second) {
+  const a = lib.parts[first], b = lib.parts[second], left = new Map();
+  a.forEach(p => left.set(p, (left.get(p) || 0) + 1));
+  let same = 0;
+  b.forEach(p => { if (left.get(p)) { same++; left.set(p, left.get(p) - 1); } });
+  return Math.floor(100 * same / Math.max(a.length, b.length, 1));
+}
 
 function libDups(rows) {
   const shown = new Set(rows.map(r => r.path)), byPath = new Map(lib.rows.map(r => [r.path, r]));
-  const groups = lib.duplicates.filter(g => g.paths.some(p => shown.has(p))).map(g => ({kind: g.kind, list: dupSorted(g, byPath)}))
-    .filter(g => (!dupKind || g.kind === dupKind) && (!dupActionable || dupSplit(g.list).extra.length));
+  // a similar file counts while it is alike enough to the copy that stays; "alike" = the least alike one of the group
+  const narrowed = g => {
+    let list = dupSorted(g, byPath).filter(r => !dupOwn || !r.locked), alike = 100;
+    if (g.kind === "similar" && list.length > 1) {
+      const {keeper} = dupSplit(list), share = new Map(list.map(r => [r, r === keeper ? 100 : dupAlike(keeper.path, r.path)]));
+      list = list.filter(r => share.get(r) >= +dupMin);
+      alike = Math.min(...list.map(r => share.get(r)));
+    }
+    return {kind: g.kind, id: g.paths.join("\n"), list, alike};
+  };
+  const groups = lib.duplicates.map(narrowed)
+    .filter(g => g.list.length > 1 && g.list.some(r => shown.has(r.path)) && (!dupKind || g.kind === dupKind) && (!dupActionable || dupSplit(g.list).extra.length))
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "exact" ? -1 : 1) || b.alike - a.alike);  // exact ones first, then the closest
   const bulk = groups.filter(g => g.kind === "exact").flatMap(g => dupSplit(g.list).extra);
   const option = (value, now, text) => `<option value="${value}" ${value === now ? "selected" : ""}>${text}</option>`;
   $("lib-other").className = "";
   $("lib-other").innerHTML = `<div class="dup dbar"><label>keep <select id="dup-keep">${option("newest", dupKeep, "the newest copy")}${option("oldest", dupKeep, "the oldest copy")}${option("original", dupKeep, "the protected original, else the newest")}</select></label>
       <button type="button" class="primary" id="dup-all" ${bulk.length ? "" : "disabled"}>Mark all ${bulk.length} redundant exact copies</button>
       <label><select id="dup-kind">${option("", dupKind, "exact and similar")}${option("exact", dupKind, "exact only")}${option("similar", dupKind, "similar only")}</select></label>
+      <label title="Leave out similar files that have fewer nodes and widget values in common with the copy that stays, seeds aside">similar from <select id="dup-min">${["0", "50", "70", "80", "90", "95", "100"].map(v => option(v, dupMin, v === "0" ? "any %" : v + "%")).join("")}</select></label>
+      <label title="Compare only the files that may be deleted"><input type="checkbox" id="dup-own" ${dupOwn ? "checked" : ""}> leave protected files out</label>
       <label title="Hide groups in which no file may be deleted with this choice"><input type="checkbox" id="dup-act" ${dupActionable ? "checked" : ""}> only groups with something to delete</label>
       <span class="muted">${groups.length} group(s)${groups.length > DUP_LIMIT ? `, first ${DUP_LIMIT} shown` : ""}</span></div>`
     + groups.slice(0, DUP_LIMIT).map((g, i) => {
-      const base = dupBase(g.list);
-      return `<div class="dup"><span class="badge ${g.kind === "exact" ? "s-error" : "s-review"}" title="${g.kind === "exact" ? "same nodes, values and links; layout and notes may differ" : "same base models, almost the same nodes"}">${g.kind}</span> <button type="button" class="link" data-group="${i}">mark redundant</button>`
-        + g.list.map((r, n) => `<div class="drow ${dupMarks.has(r.path) ? "doomed" : ""}">${dupMark(r)}<a data-p="${esc(r.path)}">${esc(r.path)}</a>${r.locked ? '<span class="badge s-protected">protected</span>' : ""}<span class="muted">${day(r.mtime)} · ${r.num_nodes} nodes · ${(r.size / 1024).toFixed(0)} KB</span><span class="dact">${r === base ? (dupMarks.has(r.path) ? "" : '<span class="ok-txt">✓ keep</span>') : `<button type="button" class="link" data-diff="${i}:${n}" title="compare with ${esc(base.path)}">compare</button>`}</span></div>`).join("") + "</div>";
+      const base = dupBase(g.list), ref = dupRef(g), pick = g.list.length > 2;  // in a pair there is nothing to choose
+      return `<div class="dup"><span class="badge ${g.kind === "exact" ? "s-error" : "s-review"}" title="${g.kind === "exact" ? "same nodes and values, wired the same way; seeds, layout, notes and reroutes may differ" : "same base models, almost the same node types"}">${g.kind}</span> <button type="button" class="link" data-group="${i}">mark redundant</button>`
+        + g.list.map((r, n) => `<div class="drow ${dupMarks.has(r.path) ? "doomed" : ""}">${dupMark(r)}<a data-p="${esc(r.path)}">${esc(r.path)}</a>${r.locked ? '<span class="badge s-protected">protected</span>' : ""}<span class="muted">${g.kind === "similar" && r !== ref ? `<span title="nodes and widget values in common with ${esc(ref.path)}, seeds aside; 100% = only the wiring differs">${dupAlike(ref.path, r.path)}% same</span> · ` : ""}${day(r.mtime)} · ${r.num_nodes} nodes · ${(r.size / 1024).toFixed(0)} KB</span>${pick ? `<input type="radio" name="dup-ref-${i}" data-ref="${i}:${n}" title="Compare the others of this group with this file" ${r === ref ? "checked" : ""}>` : ""}<span class="dact">${r === base && !dupMarks.has(r.path) ? '<span class="ok-txt">✓ keep</span>' : ""}${r === ref ? "" : ` <button type="button" class="link" data-diff="${i}:${n}" title="compare with ${esc(ref.path)}">compare</button>`}</span></div>`).join("") + "</div>";
     }).join("");
   $("dup-keep").onchange = e => { dupKeep = e.target.value; dupMarks.clear(); libRender(); };
   $("dup-kind").onchange = e => { dupKind = e.target.value; libRender(); };
+  $("dup-min").onchange = e => {
+    dupMin = e.target.value; dupMarks.clear();  // nothing stays marked out of sight
+    try { localStorage.setItem("dup-min", dupMin); } catch (err) {}
+    libRender();
+  };
   $("dup-act").onchange = e => { dupActionable = e.target.checked; libRender(); };
+  $("dup-own").onchange = e => {
+    dupOwn = e.target.checked; dupMarks.clear();
+    try { localStorage.setItem("dup-own", dupOwn ? "1" : ""); } catch (err) {}
+    libRender();
+  };
   $("dup-all").onclick = () => { bulk.forEach(r => dupMarks.add(r.path)); libRender(); };
   $("lib-other").querySelectorAll("a[data-p]").forEach(a => a.onclick = () => libPick(a.dataset.p));
   $("lib-other").querySelectorAll("[data-group]").forEach(b => b.onclick = () => { dupSplit(groups[+b.dataset.group].list).extra.forEach(r => dupMarks.add(r.path)); libRender(); });
-  $("lib-other").querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { const [i, n] = b.dataset.diff.split(":").map(Number); libDiff(dupBase(groups[i].list).path, groups[i].list[n].path); });
+  $("lib-other").querySelectorAll("[data-diff]").forEach(b => b.onclick = () => { const [i, n] = b.dataset.diff.split(":").map(Number); libDiff(dupRef(groups[i]).path, groups[i].list[n].path); });
+  $("lib-other").querySelectorAll("[data-ref]").forEach(c => c.onchange = () => { const [i, n] = c.dataset.ref.split(":").map(Number); dupRefs.set(groups[i].id, groups[i].list[n].path); libRender(); });
   dupWireMarks($("lib-other"));
 }
 
@@ -2210,19 +2517,75 @@ function textDiff(x, y) {
 }
 
 let diffData = null;
-const diffTypes = new Set();  // node types picked in the chips; none = all
+const diffOff = new Set();  // node types switched off in the chips
+// both files in full, in two columns; differing lines are shaded
+async function diffSource() {
+  const d = diffData;
+  if (!d.source) {
+    $("diffbody").innerHTML = '<span class="muted">Reading both files…</span>';
+    try { d.source = await api("/api/library_text", {first: d.first, second: d.second, source: libSource()}); } catch (e) { $("diffbody").innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+    if (d !== diffData || !$("diff-full").checked) return;
+  }
+  const {rows, same} = d.source, marked = $("diff-text").checked, no = [0, 0], starts = [];
+  const body = rows.map(([x, y, differs], i) => {
+    if (differs && !(rows[i - 1] || [])[2]) starts.push(i);
+    const text = differs && marked && x !== null && y !== null ? textDiff(x, y) : [esc(x || ""), esc(y || "")];
+    return `<tr${differs ? ' class="differs"' : ""}><td class="no">${x === null ? "" : ++no[0]}</td><td>${text[0]}</td><td class="no mid">${y === null ? "" : ++no[1]}</td><td>${text[1]}</td></tr>`;
+  }).join("");
+  const verdict = same === "bytes" ? "<b>The two files are identical, byte for byte.</b>" : same === "json" ? "<b>Same content.</b> Only the formatting of the files differs."
+    : `${rows.filter(r => r[2]).length} differing line(s) in ${starts.length} place(s) <button type="button" id="diff-next">next difference</button>`;
+  $("diffbody").innerHTML = `<div class="srchead">${verdict}<span class="muted">both files re-indented alike</span></div><table class="src"><colgroup><col style="width:52px"><col><col style="width:52px"><col></colgroup><tbody>${body}</tbody></table>`;
+  const next = $("diff-next"), map = $("diffmap");
+  if (!next) return;
+  map.hidden = false;
+  // a mark for every differing place, as far down the strip as the place is down the text (long lines wrap, so measured)
+  const lines = $("diffbody").querySelectorAll("table.src tr"), top = lines[0].closest("table").offsetTop - lines[0].offsetTop, height = $("diffbody").scrollHeight;
+  const spots = starts.map(i => {
+    let end = i;
+    while (rows[end + 1]?.[2]) end++;
+    const from = (top + lines[i].offsetTop) / height, to = (top + lines[end].offsetTop + lines[end].offsetHeight) / height;
+    return {line: lines[i], from, to};
+  });
+  map.innerHTML = spots.map(s => `<i style="top:min(${s.from * 100}%, 100% - 5px);height:${(s.to - s.from) * 100}%"></i>`).join("");
+  let at = -1;
+  const go = n => {
+    spots[at]?.line.classList.remove("at"); map.children[at]?.classList.remove("at");
+    at = n;
+    spots[at].line.classList.add("at"); map.children[at].classList.add("at"); spots[at].line.scrollIntoView({block: "center"});
+  };
+  next.onclick = () => go((at + 1) % spots.length);
+  map.onclick = e => {  // the nearest place, as the marks are thin
+    const y = (e.clientY - map.getBoundingClientRect().top) / map.clientHeight, far = s => Math.max(s.from - y, y - s.to, 0);
+    go(spots.reduce((best, s, n) => far(s) < far(spots[best]) ? n : best, 0));
+  };
+}
+
 function diffRender() {
+  const full = $("diff-full").checked;
+  $("diffdlg").classList.toggle("full", full);
+  $("diffchips").hidden = full;
+  $("diffmap").hidden = true;
+  if (full) return diffSource();
   const d = diffData, all = [...d.changed, ...d.only_first, ...d.only_second], counts = {};
   all.forEach(n => counts[n.type] = (counts[n.type] || 0) + 1);
-  const pick = list => list.filter(n => !diffTypes.size || diffTypes.has(n.type));
+  const pick = list => list.filter(n => !diffOff.has(n.type)), types = Object.keys(counts).sort();
   const marked = $("diff-text").checked;
-  $("diffchips").innerHTML = Object.keys(counts).sort().map(t => `<span class="chip ${diffTypes.has(t) ? "on" : ""}" data-t="${esc(t)}">${esc(t)} ${counts[t]}</span>`).join(" ");
-  $("diffchips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const t = c.dataset.t; diffTypes.has(t) ? diffTypes.delete(t) : diffTypes.add(t); diffRender(); });
+  $("diffchips").innerHTML = types.map(t => `<span class="chip ${diffOff.has(t) ? "" : "on"}" data-t="${esc(t)}" title="Click: show or hide. Alt+click: only this one, again for all">${esc(t)} ${counts[t]}</span>`).join(" ");
+  $("diffchips").querySelectorAll(".chip").forEach(c => c.onclick = e => {
+    const t = c.dataset.t;
+    if (e.altKey) {
+      const alone = types.every(x => diffOff.has(x) === (x !== t));
+      diffOff.clear();
+      if (!alone) types.filter(x => x !== t).forEach(x => diffOff.add(x));
+    } else diffOff.delete(t) || diffOff.add(t);
+    diffRender();
+  });
   const nodes = (title, list) => list.length ? `<h3>Only in the ${title} (${list.length})</h3>` + list.map(n => `<div style="overflow-wrap:anywhere"><b class="mono">${esc(n.type)}</b> <span class="muted">${esc(n.values)}</span></div>`).join("") : "";
   const changed = pick(d.changed);
   const table = changed.length ? `<h3>Changed nodes (${changed.length})</h3><table><thead><tr><th style="width:90px"></th><th>left</th><th>right</th></tr></thead><tbody>`
     + changed.map(c => `<tr><td colspan="3"><b class="mono">${esc(c.type)}</b></td></tr>` + c.lines.map(([what, x, y]) => { const [l, r] = marked ? textDiff(x, y) : [esc(x), esc(y)]; return `<tr><td class="muted">${esc(what)}</td><td>${l}</td><td>${r}</td></tr>`; }).join("")).join("") + "</tbody></table>" : "";
-  $("diffbody").innerHTML = nodes("left", pick(d.only_first)) + nodes("right", pick(d.only_second)) + table || "<p><b>Same nodes, values and links.</b> Only the layout, colors or notes differ.</p>";
+  $("diffbody").innerHTML = nodes("left", pick(d.only_first)) + nodes("right", pick(d.only_second)) + table
+    || (all.length ? '<p class="muted">Every node type is switched off above.</p>' : "<p><b>Same nodes, values and links.</b> Only the layout, colors or notes differ.</p>");
 }
 
 function diffPick() {
@@ -2234,10 +2597,13 @@ function diffPick() {
 }
 
 async function libDiff(first, second) {
-  diffData = null; diffTypes.clear(); $("diffchips").innerHTML = $("diffpick").innerHTML = ""; $("diffbody").innerHTML = '<span class="muted">Comparing…</span>'; $("diffdlg").showModal();
+  diffData = null; diffOff.clear(); $("diffmap").hidden = true; $("diffchips").innerHTML = $("diffpick").innerHTML = ""; $("diffbody").innerHTML = '<span class="muted">Comparing…</span>'; $("diffdlg").showModal();
   try { diffData = {first, second, ...await api("/api/library_diff", {first, second, source: libSource()})}; } catch (e) { $("diffbody").innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  // with no difference between the nodes there is only the text to look at
+  $("diff-full").checked = !(diffData.changed.length || diffData.only_first.length || diffData.only_second.length) || stored("diff-full", "") === "1";
   diffPick(); diffRender();
 }
+$("diff-full").onchange = () => { try { localStorage.setItem("diff-full", $("diff-full").checked ? "1" : ""); } catch (e) {} if (diffData) diffRender(); };
 try { $("diff-text").checked = localStorage.getItem("diff-text") !== "0"; } catch (e) {}
 $("diff-text").onchange = () => { try { localStorage.setItem("diff-text", $("diff-text").checked ? "1" : "0"); } catch (e) {} if (diffData) diffRender(); };
 
@@ -2308,7 +2674,11 @@ function libUpdateSel() {
   $("lib-delete").disabled = !n;
   $("lib-set").disabled = !libSel.size;
   $("lib-move").disabled = view === "trash" ? !n : !(lib && lib.rows.some(r => libSel.has(r.path) && libTarget(r)));
+  libHistory.refresh();
 }
+const libTicked = {table: () => libSel, dups: () => dupMarks, trash: () => trashSel};
+libHistory = selHistory($("lib-selnone"), () => libTicked[$("lib-view").value] || libTicked.table,
+  key => !!lib && lib.rows.some(r => r.path === key) || trashFiles.some(f => f.id === key), () => libRender());
 
 async function libScan() {
   const source = libSource();
@@ -2343,7 +2713,6 @@ $("lib-selvis").onclick = () => {
   libRender();
 };
 $("lib-selmove").onclick = () => { if (lib) libSel = new Set(libVisible().filter(libTarget).map(r => r.path)); libRender(); };
-$("lib-selnone").onclick = () => { libPickedSet().clear(); libRender(); };
 const libReport = (title, res) => {
   showLog(title, "", res.errors.length ? "failed" : "done");
   logAdd([...res.moved.map(m => `${m.from} -> ${m.to}`), ...res.errors, `${res.moved.length} file(s), ${res.errors.length} error(s)`]);
@@ -2353,7 +2722,10 @@ const listed = lines => lines.slice(0, 20).join("\n") + (lines.length > 20 ? `\n
 async function libChange(question, title, action, body) {
   if (!confirm(question)) return;
   try {
-    libReport(title, await api("/api/library_" + action, {source: libSource(), ...body}));
+    const res = await api("/api/library_" + action, {source: libSource(), ...body});
+    libReport(title, res);
+    if (action === "delete") libHistory.used(res.moved.map(m => m.from));  // Reselect works again after Undo
+    if (action === "apply") { const done = res.moved.filter(m => libPickedSet().has(m.from)); libHistory.used(done.map(m => m.from), done.map(m => m.to)); }
     delete libScans[libSource() === "import" ? "library" : "import"];  // files changed: the other list is read again when opened
     libScan();
   }
@@ -2380,7 +2752,7 @@ async function libTag(paths, family, task, after = () => {}) {
     libOptions(); libTree(); libRender(); after();
   } catch (e) { alert(e.message); }
 }
-$("lib-set").onclick = () => libTag([...libSel], $("lib-setfam").value, $("lib-settask").value);
+$("lib-set").onclick = () => { const paths = [...libSel]; libTag(paths, $("lib-setfam").value, $("lib-settask").value, () => libHistory.used(paths)); };
 $("lib-source").onchange = () => {
   libSel.clear(); dupMarks.clear(); libPicked = ""; Object.assign(libFilter, {folder: "", model: "", pack: ""});
   $("lib-detail").innerHTML = '<span class="muted">Click a workflow to see its models and node packs.</span>';

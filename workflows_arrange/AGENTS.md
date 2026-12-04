@@ -35,7 +35,7 @@ Images (`png`, `webp`, `jpg`) that carry a workflow are listed too; arranging or
 - **Suggested folder**: `<family>[/<generation>]/<folder>`, `common/<folder>` for several families; `folders` maps task / domain to the folder.
 - **Folders** a move, import, deletion or undo leaves empty are removed (not links).
 - **Protected** (listed, never moved or deleted): files starting with `_`, folders starting with `_` or `.`, `protected_dirs`, and links leading into them.
-- **Duplicates**: exact = same nodes, values and links, ignoring `note_nodes` and layout; similar = same base models, almost the same nodes.
+- **Duplicates**: exact = same nodes and values wired the same way, ignoring seeds (`seed_nodes`, `seed_only_nodes`), `note_nodes`, `pass_nodes` (reroutes, Set/Get) and layout; similar = same base models, almost the same node types.
 - **Node packs**: `cnr_id` / `aux_id` of the nodes (older workflows: ComfyUI-Manager's `extension-node-map.json`), matched against folder, `pyproject.toml` and git remote names in `custom_nodes` and node storage.
 
 ## Extending

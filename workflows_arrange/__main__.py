@@ -37,6 +37,7 @@ def main() -> None:
     if args.path and Path(args.path).is_file():
         row = parse_file(args.path)
         row.pop("node_types")
+        row.pop("parts")
         print(json.dumps(row, indent=2, ensure_ascii=False))
         return
     root = args.path or str(default_library_dir(resolve_comfyui_root(str(HERE / "config.json"))))

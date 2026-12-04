@@ -1,6 +1,7 @@
 """A workflows folder: scan, duplicates, node packs, suggested places, moves, imports, deletions and their undo. Nothing here prints or prompts."""
 
 from __future__ import annotations
+import difflib
 import hashlib
 import json
 import os
@@ -100,7 +101,7 @@ def find_duplicates(rows: List[dict]) -> List[dict]:
     groups = [{"kind": "exact", "paths": [r["path"] for r in g]} for g in by_hash.values() if len(g) > 1]
     by_models: Dict[tuple, List[dict]] = {}
     for g in by_hash.values():
-        r = g[0]
+        r = min(g, key=lambda r: r["locked"])  # the search can leave protected files out: a free copy stands for the graph
         by_models.setdefault(tuple(m["file"].lower() for m in r["models"] if m["kind"] == "diffusion"), []).append(r)
     limit = RULES["duplicate_similarity"]
     for bucket in by_models.values():
@@ -239,7 +240,7 @@ def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: s
 
 
 def pack_index(custom_dirs: List[str], storage_dir: str = "") -> Dict[str, dict]:
-    """Node packs on disk by folder, pyproject and repository name: {key: {"state": "installed" | "stored", "repo": "owner/name"}}."""
+    """Node packs on disk by folder, pyproject and repository name: {key: {"state": "installed" | "stored", "repo": "owner/name", "folder": path}}."""
     index: Dict[str, dict] = {}
     for base, state in [(d, "installed") for d in custom_dirs] + [(storage_dir, "stored")]:
         if not base or not os.path.isdir(base):
@@ -259,7 +260,7 @@ def pack_index(custom_dirs: List[str], storage_dir: str = "") -> Dict[str, dict]
                 if name:
                     names.append(name[1])
             for n in names:
-                index.setdefault(pack_key(n), {"state": state, "repo": repo})
+                index.setdefault(pack_key(n), {"state": state, "repo": repo, "folder": entry.path})
     return index
 
 
@@ -308,6 +309,23 @@ def describe_packs(rows: List[dict], index: Dict[str, dict]) -> Dict[str, dict]:
     return out
 
 
+def unused_packs(rows: List[dict], nodes: Dict[str, List[str]], index: Dict[str, dict]) -> Dict[str, dict]:
+    """Node packs on disk that no workflow uses, as describe_packs shows them, by folder name, plus their "folder".
+    A node without a pack name counts for every pack `nodes` lists for it: better to keep a pack than to call it unused."""
+    used = {pack_key(p) for r in rows for p in r["packs"]}
+    used |= {pack_key(repo.rpartition("/")[2]) for r in rows for repo in [*r["pack_repos"].values(), *(x for n in r["untagged"] for x in nodes.get(n, []))]}
+    folders: Dict[str, tuple] = {}
+    for key, local in index.items():
+        folders.setdefault(local["folder"], (local, set()))[1].add(key)
+    out = {}
+    for folder, (local, keys) in folders.items():
+        if not keys & used:
+            name = os.path.basename(folder)
+            out[name] = {"state": local["state"], "folder": folder, "registry": f"https://registry.comfy.org/nodes/{pack_key(name)}",
+                         "repo": f"https://github.com/{local['repo']}" if local["repo"] else ""}
+    return out
+
+
 def _text(value) -> str:
     """Texts as written, so their line breaks survive; everything else as JSON."""
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
@@ -347,6 +365,31 @@ def diff(root: str, first: str, second: str) -> dict:
         changed.append({"type": n["type"], "lines": lines})
     describe = lambda nodes: [{"type": n["type"], "values": json.dumps(n["values"], ensure_ascii=False)[:300]} for n in nodes]
     return {"only_first": describe(only), "only_second": describe(rest), "changed": changed}
+
+
+def _layout(value, pad: str = "") -> str:
+    """JSON indented for reading line by line; what is short stays on one line."""
+    flat = json.dumps(value, ensure_ascii=False)
+    if len(flat) <= 100 or not isinstance(value, (dict, list)) or not value:
+        return flat
+    inner = pad + "  "
+    if isinstance(value, dict):
+        items, ends = [f"{json.dumps(k, ensure_ascii=False)}: {_layout(v, inner)}" for k, v in value.items()], "{}"
+    else:
+        items, ends = [_layout(v, inner) for v in value], "[]"
+    return ends[0] + "\n" + ",\n".join(inner + i for i in items) + "\n" + pad + ends[1]
+
+
+def text_diff(root: str, first: str, second: str) -> dict:
+    """Both files in full, line against line: {"rows": [[first's line or None, second's or None, differs]], "same": "bytes" | "json" | ""}.
+    Both are indented the same way, in the order the files have."""
+    raw = [Path(resolve_inside(root, rel)).read_bytes() for rel in (first, second)]
+    a, b = (_layout(json.loads(r.decode("utf-8-sig"))).split("\n") for r in raw)
+    rows = []
+    for tag, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        for n in range(max(j - i, m - k)):
+            rows.append([a[i + n] if i + n < j else None, b[k + n] if k + n < m else None, tag != "equal"])
+    return {"rows": rows, "same": "bytes" if raw[0] == raw[1] else "json" if a == b else ""}
 
 
 def resolve_inside(root: str, rel: str, suffixes: tuple = (".json",)) -> str:

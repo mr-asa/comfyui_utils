@@ -1147,10 +1147,14 @@ def library_view(source: str) -> dict:
     storage = str(cfg.get("custom_nodes_repo_path") or "").strip()
     custom = custom_nodes_paths(cfg, str(resolve_comfyui_root(CONFIG_PATH)))
     index = library.pack_index(custom, storage)
-    library.add_known_packs(result["rows"], library.node_map(custom), index)
-    hidden = ("node_types", "hash", "pack_repos", "untagged", "core")  # only needed for the duplicate search and the pack links
+    nodes = library.node_map(custom)
+    library.add_known_packs(result["rows"], nodes, index)
+    unused = library.unused_packs(result["rows"], nodes, index) if source == "library" else {}  # an import folder says nothing about what is in use
+    hidden = ("node_types", "hash", "parts", "pack_repos", "untagged", "core")  # only needed for the duplicate search and the pack links
+    similar = {p for g in result["duplicates"] if g["kind"] == "similar" for p in g["paths"]}
     return {**result, "rows": [{k: v for k, v in r.items() if k not in hidden} for r in result["rows"]],
-            "packs": library.describe_packs(result["rows"], index),
+            "parts": {r["path"]: r["parts"] for r in result["rows"] if r["path"] in similar},  # to tell how alike two of them are
+            "packs": {**library.describe_packs(result["rows"], index), **unused}, "unused": list(unused),
             "local": models.locate((m["file"] for r in result["rows"] for m in r["models"]), model_index()), "families": [f["name"] for f in library.RULES["families"]], "tasks": library.TASKS, "aliases": library.RULES["search_aliases"]}
 
 
@@ -1215,8 +1219,8 @@ def library_post(action: str, body: dict) -> dict:
         if not twin:
             raise ValueError("no file with the same workflow")
         root, name = twin
-    if action == "diff":
-        return library.diff(root, str(body["first"]), str(body["second"]))
+    if action in ("diff", "text"):
+        return (library.diff if action == "diff" else library.text_diff)(root, str(body["first"]), str(body["second"]))
     if action in ("edit", "reveal"):
         path = library.resolve_inside(root, name, library.SUFFIXES)
         if not os.path.isfile(path):
@@ -1495,7 +1499,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = new_job("library", "library")
                 run_in_thread(job, library_scan_job, "import" if body.get("source") == "import" else "library")
                 self.send_json({"job": job["id"]})
-            elif self.path in ("/api/library_detail", "/api/library_diff", "/api/library_edit", "/api/library_reveal", "/api/library_apply", "/api/library_delete", "/api/library_undo", "/api/library_trash", "/api/library_restore", "/api/library_purge", "/api/library_tag"):
+            elif self.path in ("/api/library_detail", "/api/library_diff", "/api/library_text", "/api/library_edit", "/api/library_reveal", "/api/library_apply", "/api/library_delete", "/api/library_undo", "/api/library_trash", "/api/library_restore", "/api/library_purge", "/api/library_tag"):
                 self.send_json(library_post(self.path.rsplit("_", 1)[1], body))
             elif self.path == "/api/repo_add":
                 job = new_job("repos", changes=("scan-nodes", "scan-workflows"))

@@ -14,6 +14,8 @@ MODEL_FILE_RE = re.compile(r"\.(safetensors|gguf|ckpt|pth?|sft|bin|onnx)$", re.I
 UNKNOWN = "unknown"
 SKIPPED_MODES = (2, 4)  # muted, bypassed
 IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg")
+SEED_NAMES = ("seed", "noise_seed")
+SEED_CONTROLS = ("fixed", "increment", "decrement", "randomize")  # what ComfyUI saves right after a seed
 TECHNIQUES = [topic for topic, _ in RULES["technique_nodes"]]
 TASKS = [task for task, _ in RULES["task_names"]] + ["audio", "3d"] + TECHNIQUES
 
@@ -27,13 +29,28 @@ def pack_key(name: str) -> str:
     return re.sub(r"[_.\s]+", "-", name.lower())
 
 
+def without_seeds(kind: str, values) -> list:
+    """Widget values minus the seeds, so that two runs of a graph compare alike. `values` = a list, or {input name: value}."""
+    if isinstance(values, dict):
+        return [v for k, v in values.items() if k not in SEED_NAMES]
+    if _search(RULES["seed_only_nodes"], kind):
+        return [v for v in values if not (isinstance(v, int) or v in SEED_CONTROLS)]
+    seeded = _search(RULES["seed_nodes"], kind)
+    drop = set()
+    for i in range(1, len(values)):  # other nodes keep a control behind plain numbers too: only a huge one is surely a seed there
+        if isinstance(values[i], str) and values[i] in SEED_CONTROLS and type(values[i - 1]) in (int, float) and (seeded or values[i - 1] >= 10 ** 9):
+            drop.update((i - 1, i))
+    return [v for i, v in enumerate(values) if i not in drop]
+
+
 def load_nodes(data) -> Optional[List[dict]]:
-    """Flat node list [{id, type, values, active, wires, links, pack, repo}] of a UI or API format workflow, subgraphs expanded. None = not a workflow.
-    A subgraph also leaves a "subgraph" entry holding the values and links set on it. "links" = [(id of the feeding node, data type or "")]."""
+    """Flat node list [{id, type, values, stable (values without seeds), active, wires, plugs, links, pack, repo}] of a UI or API format workflow, subgraphs expanded. None = not a workflow.
+    A subgraph also leaves a "subgraph" entry holding the values and links set on it. "links" = [(id of the feeding node, data type or "")].
+    "plugs" = [(input name, id of the node really feeding it, its output slot)], seen through reroutes and Set/Get pairs, as are "wires"."""
     if not isinstance(data, dict) or ("connections" in data and "links" not in data):  # an n8n automation also has "nodes"
         return None
     if not isinstance(data.get("nodes"), list):
-        nodes = [{"id": str(i), "type": str(n["class_type"]), "values": list((n.get("inputs") or {}).values()), "active": True, "wires": [],
+        nodes = [{"id": str(i), "type": str(n["class_type"]), "values": list((n.get("inputs") or {}).values()), "stable": without_seeds(str(n["class_type"]), n.get("inputs") or {}), "active": True, "wires": [], "plugs": [],
                   "links": [(str(v[0]), "") for v in (n.get("inputs") or {}).values() if isinstance(v, list) and len(v) == 2 and str(v[0]) in data], "pack": "", "repo": "", "tagged": False, "core": False}
                  for i, n in data.items() if isinstance(n, dict) and "class_type" in n]
         return nodes or None
@@ -43,17 +60,17 @@ def load_nodes(data) -> Optional[List[dict]]:
     def walk(nodes: list, links: list, saved: list, active: bool, seen: tuple, prefix: str) -> list:
         """Appends the nodes to `out`; returns what feeds the outputs of this (sub)graph."""
         types = {n.get("id"): "subgraph" if n.get("type") in subgraphs else n.get("type") for n in nodes if isinstance(n, dict)}
-        origins, feeds, outputs = {}, {}, []
+        origins, feeds, slots, outputs = {}, {}, {}, []
         for link in links or []:
             if isinstance(link, dict):
-                key, origin, target, kind = (link.get(k) for k in ("id", "origin_id", "target_id", "type"))
+                key, origin, slot, target, kind = (link.get(k) for k in ("id", "origin_id", "origin_slot", "target_id", "type"))
             elif isinstance(link, list) and len(link) > 5:
-                key, origin, _, target, _, kind = link[:6]
+                key, origin, slot, target, _, kind = link[:6]
             else:
                 continue
             origins[key] = types.get(origin, "subgraph input")
             source = (f"{prefix}{origin}" if origin in types else prefix[:-1], str(kind or ""))  # from outside: through the subgraph node
-            feeds[key] = source
+            feeds[key], slots[key] = source, slot
             if prefix and target not in types:
                 outputs.append(source)
         level = {}  # node id -> (its entry in `out`, the node as saved)
@@ -73,10 +90,10 @@ def load_nodes(data) -> Optional[List[dict]]:
             cnr, repo = str(props.get("cnr_id") or ""), str(props.get("aux_id") or "")
             repo = repo if re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and cnr != "comfy-core" else ""
             pack = "" if cnr == "comfy-core" else pack_key(cnr or repo.rpartition("/")[2])
-            wires = sorted(f"{i.get('name')} <- {origins[i['link']]}" for i in n.get("inputs") or [] if isinstance(i, dict) and i.get("link") in origins)
+            plugs = [(str(i.get("name")), feeds[i["link"]][0], slots[i["link"]], origins[i["link"]]) for i in n.get("inputs") or [] if isinstance(i, dict) and i.get("link") in origins]
             fed = [feeds[i["link"]] for i in n.get("inputs") or [] if isinstance(i, dict) and i.get("link") in feeds]
-            out.append({"id": f"{prefix}{n.get('id')}", "type": kind, "values": list(values.values()) if isinstance(values, dict) else list(values),
-                        "active": on, "wires": wires, "links": fed + inner, "pack": pack, "repo": repo, "tagged": bool(cnr or repo) or kind == "subgraph", "core": cnr == "comfy-core"})
+            out.append({"id": f"{prefix}{n.get('id')}", "type": kind, "values": list(values.values()) if isinstance(values, dict) else list(values), "stable": without_seeds(kind, values),
+                        "active": on, "plugs": plugs, "links": fed + inner, "pack": pack, "repo": repo, "tagged": bool(cnr or repo) or kind == "subgraph", "core": cnr == "comfy-core"})
 
             level[str(n.get("id"))] = (out[-1], n)
         wireless(level, saved, prefix)
@@ -101,6 +118,27 @@ def load_nodes(data) -> Optional[List[dict]]:
     for n in out:
         if n["type"] == "GetNode" and n["values"] and str(n["values"][0]) in named:  # a wire without a line
             n["links"] = n["links"] + [(named[str(n["values"][0])], "")]
+    by_id = {n["id"]: n for n in out}
+
+    def behind(source: str, slot, label: str):
+        """The output a plug really takes: reroutes and Set/Get pairs only carry it on. None = nothing feeds them."""
+        seen = set()
+        while source in by_id and _search(RULES["pass_nodes"], by_id[source]["type"]):
+            if source in seen:
+                return None
+            seen.add(source)
+            n = by_id[source]
+            if n["type"] == "GetNode":
+                n = by_id.get(named.get(str(n["values"][0]) if n["values"] else ""), n)
+            if not n["plugs"]:
+                return None
+            _, source, slot, label = n["plugs"][0]
+        return source, slot, label
+
+    resolved = {n["id"]: [(name, *found) for name, *plug in n["plugs"] if (found := behind(*plug))] for n in out}
+    for n in out:
+        n["wires"] = sorted(f"{name} <- {label}" for name, _, _, label in resolved[n["id"]])
+        n["plugs"] = [(name, source, slot) for name, source, slot, _ in resolved[n["id"]]]
     return out or None  # an empty list, or a "nodes" list of something else, e.g. of node packs
 
 
@@ -290,6 +328,24 @@ def signature(node: dict) -> str:
     return json.dumps([node["type"], node["values"], node["active"], node["wires"]], sort_keys=True)
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def graph_hash(nodes: List[dict]) -> str:
+    """Equal for graphs of the same nodes wired the same way, whatever their seeds; every round tells a node about its feeders one step further."""
+    labels = {n["id"]: _digest(signature({**n, "values": n["stable"]})) for n in nodes}
+    for _ in range(3):
+        labels = {n["id"]: _digest(labels[n["id"]] + "".join(sorted(f"|{name}:{slot}:{labels.get(source, '')}" for name, source, slot in n["plugs"]))) for n in nodes}
+    return _digest("\n".join(sorted(labels[n["id"]] for n in nodes))) if nodes else ""
+
+
+def graph_parts(nodes: List[dict]) -> List[str]:
+    """A short digest for every node and every widget value of it: the share two files have in common tells how alike they are."""
+    return [_digest(json.dumps(item, sort_keys=True))[:8] for n in nodes
+            for item in [(n["type"], n["active"]), *((n["type"], i, v) for i, v in enumerate(n["stable"]))]]
+
+
 def read_workflow(path: str):
     """The workflow of a JSON file, or the one ComfyUI stored in an image (None if it has none)."""
     if not path.lower().endswith(IMAGE_SUFFIXES):
@@ -317,7 +373,7 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
     `pick` = {"family", "task"} chosen by hand; without it the ones saved in the workflow are used."""
     filename = Path(path).name
     row = {"name": filename, "error": "", "format": "", "families": [], "used_families": [], "family_source": "", "generation": "", "domain": "", "task": "", "complexity": 0,
-           "variant": "", "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "",
+           "variant": "", "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "", "parts": [],
            "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False}
     try:
         stat = Path(path).stat()
@@ -358,16 +414,16 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
     if task in TECHNIQUES and not families:
         families, used, source = [RULES["technique_dir"]], [RULES["technique_dir"]], "technique"
     row["picked"] = bool(pick.get("family") or pick.get("task"))
-    working = [n for n in nodes if not _search(RULES["note_nodes"], n["type"])]  # two copies often differ in their notes only
+    aside = f'{RULES["note_nodes"]}|{RULES["pass_nodes"]}'
+    working = [n for n in nodes if not _search(aside, n["type"])]  # two copies often differ in their notes and reroutes only
     counts: Dict[str, int] = {}
     for n in working:
         counts[n["type"]] = counts.get(n["type"], 0) + 1
-    compared = [n for n in entries if not _search(RULES["note_nodes"], n["type"])] if working else nodes  # a file of notes only is told apart by them
-    content = sorted(signature(n) for n in compared)
+    compared = [n for n in entries if not _search(aside, n["type"])] if working else nodes  # a file of notes only is told apart by them
     row.update(format="ui" if isinstance(data.get("nodes"), list) else "api", families=families, used_families=used, family_source=source, generation=detect_generation(models, used), domain=domain, task=task,
                complexity=complexity(nodes), variant=api or variant_name(models, families, task, name), num_nodes=len(nodes), models=models,
                node_types=counts, packs=sorted({n["pack"] for n in nodes if n["pack"]}), pack_repos={n["pack"]: n["repo"] for n in nodes if n["pack"] and n["repo"]},
                untagged=sorted({n["type"] for n in nodes if not n["tagged"] and not _search(RULES["note_nodes"], n["type"])}),
                core=sorted({n["type"] for n in nodes if n["core"]}),
-               hash=hashlib.sha1("\n".join(content).encode("utf-8")).hexdigest() if content else "")
+               hash=graph_hash(compared), parts=graph_parts(compared))
     return row
