@@ -41,6 +41,7 @@ What changed in the toolbox and why:
 - **One GUI for everything.** Tables, filters, previews and a live log instead of console prompts. Console scripts are unchanged and keep working.
 - **Pip audit judges side effects.** "safe" now means only that package changes; "safe +deps" lists the dependency changes; anything that would break a requirement, downgrade something, or touch torch / numpy is "risky". Why: one innocent update used to move numpy and a dozen packages silently.
 - **Install preview + protection.** A dry run shows every package that would change, with a choice to keep held / pinned or all other packages. Every real install saves a `_before.txt` snapshot and a log in `install_logs/` for rollback.
+- **In-use warning and Repair.** The preview and the log warn when another process runs from the venv. `Repair…` finds packages left broken or removed by a failed install, shows what it would do, and reinstalls the same versions.
 - **No more `--upgrade`.** With uv it upgrades every dependency too. Updates now install exact versions only.
 - **Versions list per package.** Every PyPI release with a verdict from the requirements files and from installed dependents; pick or install any version (answers "is there something newer that still fits?").
 - **Wheel-installed packages are recognised** (sageattention, flash-attn, llama-cpp...). They are compared against `wheel_sources.json` instead of PyPI, and newer matching wheels can be downloaded and installed from the GUI.

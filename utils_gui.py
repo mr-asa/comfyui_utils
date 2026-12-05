@@ -254,6 +254,29 @@ def loaded_native_owners(venv_path: str) -> set:
     return owners
 
 
+def venv_processes(venv_path: str) -> List[str]:
+    """Other Python processes running from the venv (Windows only, where the files they loaded cannot be replaced)."""
+    if sys.platform != "win32":
+        return []
+    query = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\""
+             " | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine)")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", query], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    exe = os.path.normcase(os.path.join(os.path.abspath(venv_path), "Scripts", "python"))
+    own = {os.getpid(), os.getppid()}
+    found = {p["ProcessId"]: p for p in json.loads(out or "[]")
+             if p["ProcessId"] not in own and p["ParentProcessId"] != os.getpid()
+             and any(exe in os.path.normcase(p[k] or "") for k in ("ExecutablePath", "CommandLine"))}
+    return [f"PID {pid}: {p['CommandLine']}" for pid, p in found.items() if p["ParentProcessId"] not in found]  # the venv launcher and its child are one program
+
+
+def warn_venv_in_use(job: dict, venv_path: str) -> List[str]:
+    running = venv_processes(venv_path)
+    if running:
+        job["log"].append("WARNING: the venv is in use, close these before updating (a locked file leaves its package broken):")
+        job["log"].extend(f"  {r}" for r in running)
+    return running
+
+
 def install_job(job: dict, name: str, packages: List[str], force_pip: bool, protect: str, dry_run: bool, allow: List[str]) -> dict:
     """Install (or only simulate) the packages.
 
@@ -263,6 +286,7 @@ def install_job(job: dict, name: str, packages: List[str], force_pip: bool, prot
     protection for this install only."""
     row = venv_entry(name)
     py = config_schema.venv_python_path(row["path"])
+    running = warn_venv_in_use(job, row["path"])
     before = installed_versions(py)
     cmd = install_prefix({"env_type": "venv", "venv_path": row["path"]}, force_pip=force_pip)  # no --upgrade: with uv it upgrades every dependency too
     if dry_run:
@@ -307,7 +331,7 @@ def install_job(job: dict, name: str, packages: List[str], force_pip: bool, prot
         job["log"].append(f"{hit} is locked by a running process, installing the others without it")
         code, lines = stream(job, cmd + packages)
     if dry_run:
-        result = {"exit_code": code, "changes": parse_install_changes(lines) if code == 0 else [], "output": lines[-14:]}
+        result = {"exit_code": code, "changes": parse_install_changes(lines) if code == 0 else [], "output": lines[-14:], "running": running}
         if code and keep:  # run again without the protection: what it would change is what stands in the way
             code2, lines2 = stream(job, plain + packages, cancellable=True)
             changes2 = parse_install_changes(lines2) if code2 == 0 else []
@@ -390,12 +414,83 @@ def pip_tool_job(job: dict, name: str, action: str, force_pip: bool) -> dict:
     return {"exit_code": code, "freed": freed}
 
 
+REMOVED_LINE = re.compile(r"^  (?P<name>\S+) (?P<ver>\S+) -> -$", re.M)
+
+
+def repair_items(name: str, venv_path: str) -> List[dict]:
+    """What an interrupted install left behind: *.dist-info folders without a RECORD file, and packages that a failed
+    install removed (those leave no trace in the venv, only in its log).
+    action: "reinstall" the same version, "delete" a leftover next to a healthy copy, "manual" is only reported."""
+    root = Path(venv_path)
+    infos = [d for pattern in ("Lib/site-packages", "lib/python*/site-packages") for site in root.glob(pattern) for d in site.glob("*.dist-info")]
+    split = {d: d.name[:-len(".dist-info")].rsplit("-", 1) for d in infos}
+    healthy = {canonicalize_name(split[d][0]) for d in infos if (d / "RECORD").is_file()}
+    found: Dict[str, tuple] = {}
+    for d in infos:
+        if not (d / "RECORD").is_file():
+            found[d.name] = (canonicalize_name(split[d][0]), split[d][1], str(d), "its install record (RECORD) is gone")
+    present = {canonicalize_name(s[0]) for s in split.values()}
+    for log in sorted(LOG_DIR.glob(f"????????_??????_{name}.log"), reverse=True):  # the newest failure wins
+        text = log.read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"^exit code [1-9]", text, re.M):
+            continue
+        for m in REMOVED_LINE.finditer(text):
+            if m["name"] not in present:
+                present.add(m["name"])
+                found[f"{m['name']}=={m['ver']}"] = (m["name"], m["ver"], "", f"removed by the failed install in {log.name}")
+    items = []
+    for key, (pkg, ver, folder, why) in found.items():
+        action, note = "reinstall", ""
+        if folder and pkg in healthy:
+            action, note = "delete", "another copy of this package is complete, only the leftover folder is deleted"
+        elif "+" in ver or (folder and (Path(folder) / "direct_url.json").is_file()):
+            action, note = "manual", "not a PyPI release (local, git or index-specific build): reinstall it from its original source"
+        items.append({"id": key, "name": pkg, "version": ver, "folder": folder, "why": why, "action": action, "note": note})
+    return sorted(items, key=lambda i: i["name"])
+
+
+def repair_scan_job(job: dict, name: str) -> dict:
+    path = venv_entry(name)["path"]
+    return {"exit_code": 0, "items": repair_items(name, path), "running": venv_processes(path)}
+
+
+def repair_job(job: dict, name: str, ids: List[str], force_pip: bool) -> dict:
+    """Reinstall the chosen broken packages at the version they had, without touching their dependencies. A broken
+    dist-info folder is moved next to the log, and moved back if the reinstall fails, so it can be retried."""
+    row = venv_entry(name)
+    py = config_schema.venv_python_path(row["path"])
+    if warn_venv_in_use(job, row["path"]):
+        raise ValueError("repair refused: the venv is in use")
+    chosen = [i for i in repair_items(name, row["path"]) if i["id"] in ids and i["action"] != "manual"]
+    before = installed_versions(py)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    backup = LOG_DIR / f"{stamp}_{name}_broken"
+    failed = []
+    for item in chosen:
+        folder = Path(item["folder"]) if item["folder"] else None
+        if folder:
+            backup.mkdir(parents=True, exist_ok=True)
+            shutil.move(folder, backup / folder.name)
+            job["log"].append(f"moved {folder} to {backup}")
+        if item["action"] == "delete":
+            continue
+        cmd = install_prefix({"env_type": "venv", "venv_path": row["path"]}, force_pip=force_pip)
+        code, _ = stream(job, cmd + ["--no-deps", f"{item['name']}=={item['version']}"])
+        if code:
+            failed.append(item["name"])
+            if folder and not folder.exists():
+                shutil.move(backup / folder.name, folder)
+    pip_tool_job(job, name, "check", force_pip)
+    return {**record_install(job, name, stamp, before, installed_versions(py), 1 if failed else 0), "failed": failed, "repaired": len(chosen) - len(failed)}
+
+
 def wheel_install_job(job: dict, name: str, filenames: List[str], force_pip: bool) -> dict:
     """Download (if needed) and install prebuilt wheels with --no-deps. Only files listed in the wheel sources are accepted."""
     row = venv_entry(name)
     py = config_schema.venv_python_path(row["path"])
     catalog, wheel_dir, _wanted = load_catalog(True)
     by_name = {w.filename: w for w in catalog}
+    warn_venv_in_use(job, row["path"])
     before = installed_versions(py)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     code = 0
@@ -1477,6 +1572,14 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/pip_tool":
                 job = new_job("pip_tool")
                 run_in_thread(job, pip_tool_job, body["venv"], str(body["action"]), bool(body.get("force_pip")))
+                self.send_json({"job": job["id"]})
+            elif self.path == "/api/repair_scan":
+                job = new_job("pip_tool")
+                run_in_thread(job, repair_scan_job, body["venv"])
+                self.send_json({"job": job["id"]})
+            elif self.path == "/api/repair":
+                job = new_job("install", changes=("audit",))
+                run_in_thread(job, repair_job, body["venv"], [str(i) for i in body["ids"]], bool(body.get("force_pip")))
                 self.send_json({"job": job["id"]})
             elif self.path == "/api/install_wheels":
                 names = [str(w["filename"]) for w in body["wheels"]]

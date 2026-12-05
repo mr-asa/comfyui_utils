@@ -407,6 +407,7 @@ header .spacer { flex: 1; }
       <button class="primary" id="run">Run audit</button>
       <span class="sep"></span>
       <button id="pipcheck" title="Check the installed packages of this venv for broken dependencies (pip check)">Check deps</button>
+      <button id="repair" title="Find packages left broken by an interrupted install; shows what would be done before doing it">Repair…</button>
       <button id="pipcache" title="Delete the downloaded package cache (uv cache clean, or pip cache purge with pip)">Purge cache</button>
     </div>
     <div class="grp"><span class="gl">Install</span>
@@ -604,6 +605,13 @@ header .spacer { flex: 1; }
     <div style="padding:8px 16px;display:flex;gap:8px;border-top:1px solid var(--line)"><span style="flex:1"></span><button type="button" id="locklater">Not now</button><button type="button" class="primary" id="lockgo">Close the GUI and update in a console</button></div>
   </form>
 </dialog>
+<dialog id="repairdlg">
+  <form method="dialog" onsubmit="return false">
+    <div style="padding:8px 16px;border-bottom:1px solid var(--line)"><b>Repair venv</b> <span class="muted" id="repairvenv"></span></div>
+    <div id="repairbody" style="padding:8px 16px;max-height:60vh;overflow:auto"></div>
+    <div style="padding:8px 16px;display:flex;gap:8px;border-top:1px solid var(--line)"><span style="flex:1"></span><button type="button" id="repaircancel">Cancel</button><button type="button" class="primary" id="repairok" disabled>Repair selected</button></div>
+  </form>
+</dialog>
 <dialog id="dlg">
   <form method="dialog" onsubmit="return false">
     <div id="dlghead">
@@ -613,6 +621,7 @@ header .spacer { flex: 1; }
       <label><input type="radio" name="protect" value="none"> no protection <span data-pm="none"></span></label>
     </div>
     <div id="dlgbody"></div>
+    <div id="dlgwarn" class="bad" style="padding:8px 16px;white-space:pre-wrap;overflow-wrap:anywhere" hidden></div>
     <div id="dlgfoot"><span class="muted" id="dlgnote" style="flex:1"></span><button type="button" id="dlgcancel">Cancel</button><button type="button" class="primary" id="dlgok" disabled>Install</button></div>
   </form>
 </dialog>
@@ -742,6 +751,50 @@ for (const [id, action, title] of [["pipcheck", "check", "Check dependencies"], 
       $("logsummary").textContent = j.result.exit_code ? `${j.result.problems.length} broken requirement(s)` : "no broken dependencies";
       if (data && data.venv === venv) addCheckRows(j.result.problems);
       else if (j.result.problems.length) logAdd(["Run the audit for this venv to see these packages in the table."]);
+    }, logAdd);
+  } catch (e) { logAdd([e.message]); setStatus("failed"); }
+};
+
+let repairVenv = "", repairSeq = 0;
+async function repairScan() {
+  const seq = ++repairSeq;
+  $("repairok").disabled = true;
+  $("repairbody").innerHTML = '<span class="muted">Looking for broken packages…</span>';
+  const show = j => {
+    if (seq !== repairSeq) return;
+    if (j.status !== "done") { $("repairbody").innerHTML = `<span class="bad">${esc(j.error || "Failed.")}</span>`; return; }
+    const {items, running} = j.result, can = items.filter(i => i.action !== "manual");
+    if (!items.length) { $("repairbody").textContent = "Nothing to repair: every package has its install record, and no failed install left a package missing."; return; }
+    const doing = {reinstall: i => `reinstall ${i.version}`, delete: () => "delete the leftover folder", manual: () => "not repaired here"};
+    $("repairbody").innerHTML = (running.length ? `<p class="bad" style="white-space:pre-wrap;overflow-wrap:anywhere">The venv is in use. Close these, then check again:\n${esc(running.join("\n"))}\n<button type="button" class="link" id="repairagain">check again</button></p>` : "")
+      + items.map(i => `<p><label><input type="checkbox" data-rep="${esc(i.id)}"${i.action === "manual" ? " disabled" : " checked"}> <b class="mono">${esc(i.name)} ${esc(i.version)}</b>: ${esc(doing[i.action](i))}</label><br><span class="muted">${esc(i.why)}${i.note ? ". " + esc(i.note) : ""}</span></p>`).join("")
+      + (can.length ? `<h3>What happens</h3><ul>
+        <li>A broken <span class="mono">dist-info</span> folder is moved to <span class="mono">install_logs/…_broken</span>, and moved back if the reinstall fails.</li>
+        <li>The same version is installed with <span class="mono">--no-deps</span> (downloaded if not cached), then dependencies are checked.</li></ul>
+        <h3>Risks</h3><ul>
+        <li>Files in the package folder are overwritten, including any you edited by hand.</li>
+        <li>Stray files of the broken copy may remain; the package folder itself is not deleted.</li>
+        <li>A package you removed on purpose after a failed install would come back: untick it.</li></ul>` : "");
+    if (running.length) $("repairagain").onclick = repairScan;
+    const boxes = [...$("repairbody").querySelectorAll("input[data-rep]")];
+    const upd = () => $("repairok").disabled = !!running.length || !boxes.some(b => b.checked);
+    boxes.forEach(b => b.onchange = upd); upd();
+  };
+  try { const {job} = await api("/api/repair_scan", {venv: repairVenv}); watch(job, show, () => {}); }
+  catch (e) { $("repairbody").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+$("repair").onclick = () => { repairVenv = $("venv").value; $("repairvenv").textContent = repairVenv; $("repairdlg").showModal(); repairScan(); };
+$("repaircancel").onclick = () => $("repairdlg").close();
+$("repairok").onclick = async () => {
+  const ids = [...$("repairbody").querySelectorAll("input[data-rep]:checked")].map(b => b.dataset.rep);
+  $("repairdlg").close();
+  showLog(`Repair: ${repairVenv}`, "", "running");
+  try {
+    const {job} = await api("/api/repair", {venv: repairVenv, ids, force_pip: $("pip").checked});
+    watch(job, j => {
+      if (j.status !== "done") { logAdd([j.error || "Failed."]); setStatus("failed"); return; }
+      setStatus(j.result.exit_code ? "failed" : "done");
+      $("logsummary").textContent = `${j.result.repaired} repaired` + (j.result.failed.length ? `, failed: ${j.result.failed.join(", ")}` : "") + ", re-run the audit to refresh the table";
     }, logAdd);
   } catch (e) { logAdd([e.message]); setStatus("failed"); }
 };
@@ -1180,7 +1233,7 @@ async function preview() {
   markModes();
   if (previewJob) api("/api/cancel", {job: previewJob}).catch(() => {});
   const seq = ++previewSeq;
-  $("dlgok").disabled = true; $("dlgnote").textContent = "";
+  $("dlgok").disabled = true; $("dlgnote").textContent = ""; $("dlgwarn").hidden = true;
   if (!pypiItems().length) return showPreview({status: "done", result: {exit_code: 0, changes: []}}, []);
   $("dlgbody").innerHTML = '<span class="muted">Checking what would change…</span>';
   const buf = [];
@@ -1201,6 +1254,9 @@ function chgRow(c, extra) {
 }
 
 function showPreview(j, buf) {
+  const running = (j.result && j.result.running) || [];
+  $("dlgwarn").hidden = !running.length;
+  $("dlgwarn").textContent = "The venv is in use (is ComfyUI running?). Close these before installing, or packages may be left broken:\n" + running.join("\n");
   const wheels = wheelItems();
   const wheelHtml = wheels.length ? `<h3>Wheels (${wheels.length}) — installed with --no-deps, their dependencies are not touched</h3>`
     + wheels.map(i => `<div class="chg" style="grid-template-columns:max-content 1fr"><span class="mono">${esc(i.name)}</span><span class="mono">${esc(i.from || "—")} → ${esc(i.ver)} <span class="muted">${esc(i.wheel.filename)}${i.wheel.path ? "" : " — will be downloaded to the wheel folder"}</span></span></div>`).join("") : "";
