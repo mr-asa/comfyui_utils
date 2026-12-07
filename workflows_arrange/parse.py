@@ -316,8 +316,9 @@ def name_words(name: str, families: List[str], task: str = "") -> List[str]:
         if family["name"] in families and "files" in family:
             name = re.sub(family["files"], " ", name, flags=re.I)
     skip = {task, "image", "workflow", "workflows", *families}
+    said = dict(RULES["task_names"]).get(task, "(?!)")  # "outpainting" repeats the task "outpaint"
     tokens = re.findall(r"[^\W_]+(?:\.\d+)*", MODEL_FILE_RE.sub("", name).lower())
-    return list(dict.fromkeys(t for t in tokens if len(t) > 1 and not _search(RULES["variant_junk"], t) and not _search(RULES["name_junk"], t)
+    return list(dict.fromkeys(t for t in tokens if len(t) > 1 and not _search(RULES["variant_junk"], t) and not _search(RULES["name_junk"], t) and not re.fullmatch(said, t)
                               and not any(t == s or re.fullmatch(rf"{re.escape(s)}[\d.]+", t) for s in skip)))
 
 

@@ -42,6 +42,7 @@ label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted)
 #resultpanel > .toolbar { flex: none; border-bottom: 1px solid var(--line); }
 .chip { padding: 0 8px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; cursor: pointer; color: var(--muted); user-select: none; }
 .chip.on { border-color: var(--accent); color: var(--text); }
+#lib-active .chip { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 28%, transparent); }  /* filters added by a click: they must be seen to be removed */
 .tablewrap { flex: 1; min-height: 0; overflow: auto; }
 table { border-collapse: separate; border-spacing: 0; }  /* every cell owns its line, so a sticky header keeps it */
 #tab-audit table { width: 100%; }  /* the Issue column uses the free width */
@@ -198,6 +199,7 @@ button.tag { border: none; cursor: pointer; } button.tag:hover { color: var(--te
 main th::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; }
 main th:hover::before { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #lib-tree div { display: flex; gap: 6px; padding: 1px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+#lib-tree hr { border: 0; border-top: 1px solid var(--line); margin: 6px 2px; }
 #lib-tree div span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 #lib-tree div:hover, #lib-tree div.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 #lib-table { width: 100%; }
@@ -471,7 +473,6 @@ header .spacer { flex: 1; }
     <div class="grp"><span class="gl">Scan</span>
       <button class="primary" id="lib-scan">Scan</button>
       <span class="sep"></span>
-      <select id="lib-source" title="Your collection, or the folder you collect new workflows in (Settings → Import folder)"><option value="library">My workflows</option><option value="import">Import folder</option></select>
       <select id="lib-view"><option value="table">Table</option><option value="cards">Cards</option><option value="stats">Statistics</option><option value="dups">Duplicates</option><option value="trash">Trash</option></select>
       <select id="lib-pics" title="What the preview of a workflow stored in an image shows; the button on a preview switches that one"><option value="picture">images: picture</option><option value="graph">images: graph</option></select>
       <span class="muted" id="lib-root"></span>
@@ -840,6 +841,7 @@ $("logclear").onclick = () => { $("log").textContent = ""; $("logtitle").textCon
 $("quit").onclick = async () => {
   if (!confirm("Stop the server and close this window? Running jobs will be interrupted.")) return;
   await fetch("/api/shutdown", {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: "{}"}).catch(() => {});
+  if (EMBED) parent.postMessage({type: "comfyui-utils-quit"}, EMBED);
   window.close();
   document.body.innerHTML = '<p style="padding:24px;font:16px sans-serif">Server stopped. You can close this tab.</p>';
 };
@@ -1961,7 +1963,9 @@ const LLABEL = {move: "misplaced", new: "new", review: "needs review", ok: "in p
 const L_LIMIT = 1000, C_LIMIT = 300;  // table rows / cards drawn at once; filters narrow the rest
 const libListed = () => ["table", "cards"].includes($("lib-view").value);  // the views that list the workflows themselves
 const libScans = {};  // the last result per source
-const libSource = () => $("lib-source").value;
+const LSOURCES = {github: "GitHub", import: "Import folder", library: "My workflows"};  // the sections of the folder tree
+let libSrc = "library";
+const libSource = () => libSrc;
 let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
 const libFilter = {folder: "", model: "", pack: "", level: "", period: "", copies: ""};
 const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
@@ -2028,13 +2032,19 @@ function libOptions() {
 }
 
 function libTree() {
-  const counts = new Map();
-  lib.rows.forEach(r => { const parts = r.dir ? r.dir.split("/") : []; parts.forEach((_, i) => { const d = parts.slice(0, i + 1).join("/"); counts.set(d, (counts.get(d) || 0) + 1); }); });
+  const rows = lib?.rows || [], counts = new Map();
+  rows.forEach(r => { const parts = r.dir ? r.dir.split("/") : []; parts.forEach((_, i) => { const d = parts.slice(0, i + 1).join("/"); counts.set(d, (counts.get(d) || 0) + 1); }); });
   const open = d => { const up = d.split("/").slice(0, -1).join("/"); return !up || libFilter.folder === up || libFilter.folder.startsWith(up + "/"); };  // top folders, plus the children of the chosen branch
-  const loose = lib.rows.filter(r => !r.dir).length;  // "/" = the files that lie in no folder
-  $("lib-tree").innerHTML = [["", lib.rows.length], ...(loose ? [["/", loose]] : []), ...[...counts].sort((a, b) => a[0].localeCompare(b[0])).filter(([d]) => open(d))]
-    .map(([d, n]) => `<div data-d="${esc(d)}" class="${libFilter.folder === d ? "on" : ""}" style="padding-left:${6 + 14 * (d && d !== "/" ? d.split("/").length - 1 : 0)}px" title="${esc(d === "/" ? "workflows that lie in no folder" : d)}"><span>${d === "/" ? "<i>root folder only</i>" : d ? esc(baseName(d)) : "<b>all workflows</b>"}</span><span class="muted">${n}</span></div>`).join("");
-  $("lib-tree").querySelectorAll("[data-d]").forEach(x => x.onclick = () => { libFilter.folder = x.dataset.d; libTree(); libRender(); });
+  const loose = rows.filter(r => !r.dir).length;  // "/" = the files that lie in no folder
+  const line = (source, d, n, depth, label, title) => `<div data-s="${source}" data-d="${esc(d)}" class="${libSrc === source && libFilter.folder === d ? "on" : ""}" style="padding-left:${6 + 14 * depth}px" title="${esc(title)}"><span>${label}</span><span class="muted">${n}</span></div>`;
+  const folders = () => [...(loose ? [line(libSrc, "/", loose, 1, "<i>root folder only</i>", "workflows that lie in no folder")] : []),
+    ...[...counts].sort((a, b) => a[0].localeCompare(b[0])).filter(([d]) => open(d)).map(([d, n]) => line(libSrc, d, n, d.split("/").length, esc(baseName(d)), d))].join("");
+  $("lib-tree").innerHTML = Object.entries(LSOURCES).map(([source, name]) => (source === "library" ? "<hr>" : "")
+    + line(source, "", (source === libSrc ? lib : libScans[source])?.rows.length ?? "", 0, `<b>${name}</b>`, libScans[source]?.root || name) + (source === libSrc ? folders() : "")).join("");
+  $("lib-tree").querySelectorAll("[data-d]").forEach(x => x.onclick = () => {
+    if (x.dataset.s !== libSrc) return libOpen(x.dataset.s);
+    libFilter.folder = x.dataset.d; libTree(); libRender();
+  });
 }
 
 const TAG_LIMIT = 6;  // base model chips per row; the rest are counted, the details panel lists all
@@ -2062,7 +2072,8 @@ function libRender() {
   $("lib-move").hidden = view === "dups";
   $("lib-rename").parentElement.hidden = view === "dups" || view === "trash";
   $("lib-remove-l").hidden = libSource() !== "import" || view === "dups" || view === "trash";
-  $("lib-move").textContent = view === "trash" ? "Restore selected…" : libSource() === "import" ? "Import selected…" : "Move selected…";
+  $("lib-delete").hidden = libSource() === "github" && view !== "trash";
+  $("lib-move").textContent = view === "trash" ? "Restore selected…" : {library: "Move selected…", import: "Import selected…", github: "Copy selected…"}[libSource()];
   if (view === "stats") libStats(rows);
   else if (view === "dups") libDups(rows);
   else if (view === "trash") libTrash();
@@ -2414,7 +2425,7 @@ function libStats(rows) {
 
 const DUP_LIMIT = 200;  // groups drawn at once; the bulk marking covers all of them
 const dupMarks = new Set();  // to be deleted; kept apart from the table selection, which also serves moving
-const dupMark = r => `<button type="button" class="xmark ${dupMarks.has(r.path) ? "on" : ""}" data-x="${esc(r.path)}" title="${r.locked ? "protected: it is only listed" : dupMarks.has(r.path) ? "will be deleted; click to keep it" : "mark for deletion"}"${r.locked ? " disabled" : ""}>✕</button>`;
+const dupMark = r => `<button type="button" class="xmark ${dupMarks.has(r.path) ? "on" : ""}" data-x="${esc(r.path)}" title="${r.locked ? "protected: it is only listed" : libSource() === "github" ? "managed in Sources" : dupMarks.has(r.path) ? "will be deleted; click to keep it" : "mark for deletion"}"${r.locked || libSource() === "github" ? " disabled" : ""}>✕</button>`;
 function dupWireMarks(root, after = () => {}) {
   root.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { const x = b.dataset.x; dupMarks.has(x) ? dupMarks.delete(x) : dupMarks.add(x); libRender(); after(); });
 }
@@ -2461,7 +2472,7 @@ function libDups(rows) {
     .filter(g => g.list.length > 1 && g.list.some(r => shown.has(r.path)) && (!dupKind || g.kind === dupKind) && (!dupActionable || dupSplit(g.list).extra.length))
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "exact" ? -1 : 1) || b.alike - a.alike);  // exact ones first, then the closest
   const bulkKind = groups.some(g => g.kind === "exact") ? "exact" : "similar";  // similar files only when no exact copy is listed
-  const bulk = groups.filter(g => g.kind === bulkKind).flatMap(g => dupSplit(g.list).extra);
+  const bulk = libSource() === "github" ? [] : groups.filter(g => g.kind === bulkKind).flatMap(g => dupSplit(g.list).extra);
   const option = (value, now, text) => `<option value="${value}" ${value === now ? "selected" : ""}>${text}</option>`;
   $("lib-other").className = "";
   $("lib-other").innerHTML = `<div class="dup dbar"><label>keep <select id="dup-keep">${option("newest", dupKeep, "the newest copy")}${option("oldest", dupKeep, "the oldest copy")}${option("original", dupKeep, "the protected original, else the newest")}</select></label>
@@ -2473,7 +2484,7 @@ function libDups(rows) {
       <span class="muted">${groups.length} group(s)${groups.length > DUP_LIMIT ? `, first ${DUP_LIMIT} shown` : ""}</span></div>`
     + groups.slice(0, DUP_LIMIT).map((g, i) => {
       const base = dupBase(g.list), ref = dupRef(g), pick = g.list.length > 2;  // in a pair there is nothing to choose
-      return `<div class="dup"><span class="badge ${g.kind === "exact" ? "s-error" : "s-review"}" title="${g.kind === "exact" ? "same nodes and values, wired the same way; seeds, layout, notes and reroutes may differ" : "same base models, almost the same node types"}">${g.kind}</span> <button type="button" class="link" data-group="${i}">mark redundant</button>`
+      return `<div class="dup"><span class="badge ${g.kind === "exact" ? "s-error" : "s-review"}" title="${g.kind === "exact" ? "same nodes and values, wired the same way; seeds, layout, notes and reroutes may differ" : "same base models, almost the same node types"}">${g.kind}</span> ${libSource() === "github" ? "" : `<button type="button" class="link" data-group="${i}">mark redundant</button>`}`
         + g.list.map((r, n) => `<div class="drow ${dupMarks.has(r.path) ? "doomed" : ""}">${dupMark(r)}<a data-p="${esc(r.path)}">${esc(r.path)}</a>${r.locked ? '<span class="badge s-protected">protected</span>' : ""}<span class="muted">${g.kind === "similar" && r !== ref ? `<span title="nodes and widget values in common with ${esc(ref.path)}, seeds aside; 100% = only the wiring differs">${dupAlike(ref.path, r.path)}% same</span> · ` : ""}${day(r.mtime)} · ${r.num_nodes} nodes · ${(r.size / 1024).toFixed(0)} KB</span>${pick ? `<input type="radio" name="dup-ref-${i}" data-ref="${i}:${n}" title="Compare the others of this group with this file" ${r === ref ? "checked" : ""}>` : ""}<span class="dact">${r === base && !dupMarks.has(r.path) ? '<span class="ok-txt">✓ keep</span>' : ""}${r === ref ? "" : ` <button type="button" class="link" data-diff="${i}:${n}" title="compare with ${esc(ref.path)}">compare</button>`}</span></div>`).join("") + "</div>";
     }).join("");
   $("dup-keep").onchange = e => { dupKeep = e.target.value; dupMarks.clear(); libRender(); };
@@ -2647,12 +2658,12 @@ const actButton = (act, icon, label, title = "", cls = "") => `<button type="but
 // where the file would go, and the family / task that decide it
 function libPlaceForm(r, row) {
   const unclear = [!r.families.length && "model family", r.task === "unknown" && "task"].filter(Boolean).join(" and ");
-  const target = libTarget(row), importing = libSource() === "import";
+  const target = libTarget(row), verb = {library: "Move there…", import: "Import this one…", github: "Copy this one…"}[libSource()];
   return `<h4>Place in the collection</h4>`
     + (row.status === "review" ? `<p class="risk">Needs review: the ${unclear} could not be told. Set it here and the new place appears.</p>` : "")
     + `<div class="acts"><select id="lib-pfam" class="famsel" title="common = several models; techniques = an example of a method, whatever the model">${famOptions(r.families.length === 1 ? r.families[0] : "", "family: automatic")}</select>
       <select id="lib-ptask"><option value="">task: automatic</option>${lib.tasks.map(t => `<option ${t === r.task ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" id="lib-pset">Apply</button></div>`
-    + (target ? `<p>new place: <span class="mono" style="overflow-wrap:anywhere">${esc(target)}</span></p><p class="acts">${actButton("move", "move", importing ? "Import this one…" : "Move there…", "", "primary")}</p>` : "");
+    + (target ? `<p>new place: <span class="mono" style="overflow-wrap:anywhere">${esc(target)}</span></p><p class="acts">${actButton("move", "move", verb, "", "primary")}</p>` : "");
 }
 // inside the ComfyUI frame (comfy_extension): the page of ComfyUI that takes a chosen workflow, on this machine only
 const EMBED = [new URLSearchParams(location.search).get("embed")].find(o => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o)) || "";
@@ -2671,7 +2682,7 @@ async function libPick(path, trashed) {
   const nodes = Object.entries(r.node_types).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   box.innerHTML = `<b style="overflow-wrap:anywhere">${esc(r.name)}</b><div class="muted mono" style="overflow-wrap:anywhere">${esc(trashed ? path : libAbs(path))}</div>`
     + (trashed ? `<div class="muted" style="overflow-wrap:anywhere">deleted from <span class="mono">${esc(trashed.root + "\\" + trashed.path.replaceAll("/", "\\"))}</span></div>` : "")
-    + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "Opens as a new tab; saving there does not change this file", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
+    + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "Opens as a new tab; saving there does not change this file", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked || libSource() === "github" ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
     + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes<br>${esc(libAbout(row || r))}</p>`
       + (row?.original && row.original !== r.name ? `<p class="muted">was: <span class="mono">${esc(row.original)}</span></p>` : "")
       + '<div id="lib-graph" class="preview" title="Click to enlarge"></div>')
@@ -2870,11 +2881,10 @@ libHistory = selHistory($("lib-selnone"), () => libTicked[$("lib-view").value] |
 // `running`: a scan of "My workflows" the server already has, such as the one ComfyUI starts
 async function libScan(running) {
   const source = running ? "library" : libSource();
-  const idle = () => { libJob = null; $("lib-scan").disabled = $("lib-source").disabled = false; $("lib-scan").textContent = "Scan"; };
-  showLog(source === "import" ? "Scan: import folder" : "Scan: my workflows", "", "running");
+  const idle = () => { libJob = null; $("lib-scan").disabled = false; $("lib-scan").textContent = "Scan"; };
+  showLog("Scan: " + LSOURCES[source], "", "running");
   try {
     const {job} = running ? {job: running} : await api("/api/library_scan", {source});
-    $("lib-source").disabled = true;
     libJob = job; $("lib-scan").textContent = "Cancel scan";
     watch(job, j => {
       idle();
@@ -2922,17 +2932,17 @@ async function libChange(question, title, action, body) {
     libReport(title, res);
     if (action === "delete") libHistory.used(res.moved.map(m => m.from));  // Reselect works again after Undo
     if (action === "apply") { const done = res.moved.filter(m => libPickedSet().has(m.from)); libHistory.used(done.map(m => m.from), done.map(m => m.to)); }
-    delete libScans[libSource() === "import" ? "library" : "import"];  // files changed: the other list is read again when opened
+    Object.keys(libScans).filter(s => s !== libSource()).forEach(s => delete libScans[s]);  // files changed: the other lists are read again when opened
     libScan();
   }
   catch (e) { showLog(title, "", "failed"); logAdd([e.message]); }
 }
 const libDelete = paths => libChange(`Delete ${paths.length} workflow(s)? Undo brings them back.\n\n${listed(paths)}`, "Workflows deleted", "delete", {paths});
 function libApply(moves) {
-  const importing = libSource() === "import", remove = $("lib-remove").checked;
-  const question = importing ? `Import ${moves.length} workflow(s) into your collection${remove ? " and remove their JSON files from the import folder" : ""}?` : `Move ${moves.length} file(s)? Close them in ComfyUI first. Images are not moved: a JSON copy is written.`;
+  const source = libSource(), remove = source === "import" && $("lib-remove").checked;
+  const question = source === "github" ? `Copy ${moves.length} workflow(s) into your collection?` : source === "import" ? `Import ${moves.length} workflow(s) into your collection${remove ? " and remove their JSON files from the import folder" : ""}?` : `Move ${moves.length} file(s)? Close them in ComfyUI first. Images are not moved: a JSON copy is written.`;
   showLog("Planned moves", "", "idle"); logAdd(moves.map(m => `${m.from} -> ${m.to}`));
-  libChange(`${question} All are listed in the log.\n\n${listed(moves.map(m => `${m.from}\n   → ${m.to}`))}`, importing ? "Workflows imported" : "Workflows moved", "apply", {moves, remove});
+  libChange(`${question} All are listed in the log.\n\n${listed(moves.map(m => `${m.from}\n   → ${m.to}`))}`, {library: "Workflows moved", import: "Workflows imported", github: "Workflows copied"}[source], "apply", {moves, remove});
 }
 $("lib-move").onclick = () => {
   if ($("lib-view").value === "trash") return trashRestore([...trashSel]);
@@ -2949,14 +2959,18 @@ async function libTag(paths, family, task, after = () => {}) {
   } catch (e) { alert(e.message); }
 }
 $("lib-set").onclick = () => { const paths = [...libSel]; libTag(paths, $("lib-setfam").value, $("lib-settask").value, () => libHistory.used(paths)); };
-$("lib-source").onchange = () => {
+function libOpen(source) {
+  if (libJob) return;  // the running scan belongs to the section shown
+  libSrc = source;
   libSel.clear(); dupMarks.clear(); libPicked = ""; Object.assign(libFilter, {folder: "", model: "", pack: ""});
   $("lib-detail").innerHTML = '<span class="muted">Click a workflow to see its models and node packs.</span>';
   lib = libScans[libSource()] || null;
   if (lib) { $("lib-root").textContent = lib.root; libOptions(); libTree(); libRender(); return; }
-  $("lib-rows").innerHTML = $("lib-tree").innerHTML = $("lib-other").innerHTML = $("lib-root").textContent = "";
+  $("lib-rows").innerHTML = $("lib-other").innerHTML = $("lib-root").textContent = "";
+  libTree();
   libScan();
-};
+}
+libTree();
 
 // ---- compare venvs
 let cmp = null;
@@ -3067,9 +3081,8 @@ const PATH_FIELDS = [
   ["custom_nodes_path", "ComfyUI custom_nodes", "The folder ComfyUI loads nodes from. Empty = custom_nodes inside the ComfyUI folder."],
   ["custom_nodes_repo_path", "Node storage (optional)", "A separate folder holding your node clones; custom_nodes gets junctions (links) to them. Only the Links view needs it."],
   ["workflows_library_dir", "My workflows", "Your own workflows, as ComfyUI shows them (Workflows → Library)."],
-  ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources)."],
+  ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources); Workflows → Library → GitHub lists them."],
   ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
-  ["workflows_favorites_dir", "Favorites git folder", "A git repository to keep your favorite workflows in sync. Saved now; the sync itself is not there yet."],
   ["wheel_dir", "Wheel folder", "Downloaded prebuilt wheels."],
 ];
 // what an empty field means; "" = the field is optional
@@ -3101,7 +3114,7 @@ function setRender() {
     ${pathRow("custom_nodes_repo_path")}
     <div class="srow"><label class="sl">Workflow library in ComfyUI${help("Adds a Library button to the ComfyUI top bar: it opens this library over ComfyUI and loads the chosen workflow. A link in custom_nodes is created, nothing is copied. Restart ComfyUI afterwards. Save changed folders first.")}</label><button type="button" id="set-embed" disabled>Add to ComfyUI</button><span class="muted" id="set-embed-msg"></span></div>
     <h3>Workflow folders</h3>
-    ${["workflows_library_dir", "workflows_dir", "workflows_import_dir", "workflows_favorites_dir"].map(pathRow).join("")}
+    ${["workflows_library_dir", "workflows_dir", "workflows_import_dir"].map(pathRow).join("")}
     <h3>Wheels</h3>
     ${pathRow("wheel_dir")}
     <h3>Venvs</h3>

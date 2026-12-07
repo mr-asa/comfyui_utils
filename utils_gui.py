@@ -1115,12 +1115,19 @@ def wheels_check(venv: str, wheel_dir: str, packages: List[str], sources: List[d
             "sources": [{k: v for k, v in r.items() if k != "names"} for r in report], "packages": packages_out, "suggest": suggest}
 
 
-LIBRARY_SCANS: Dict[str, dict] = {}  # last scan of "library" and "import": the result and what was picked by hand
+LIBRARY_SOURCES = ("library", "github", "import")
+LIBRARY_SCANS: Dict[str, dict] = {}  # last scan of each source: the result and what was picked by hand
 PARSED: Dict[str, tuple] = {}  # workflows already read this session, so a rescan only reads the changed files
 MODEL_INDEX: dict = {}  # the model files on disk, listed again with every view of a scan
 
 
 def library_root(source: str = "library") -> str:
+    comfy = resolve_comfyui_root(CONFIG_PATH)
+    library.DOWNLOADS = os.path.realpath(default_workflows_dir(comfy))
+    if source == "github":
+        if not os.path.isdir(library.DOWNLOADS):
+            raise ValueError(f"downloaded workflows folder not found: {library.DOWNLOADS} (add a source, or set it in Settings)")
+        return str(default_workflows_dir(comfy))
     if source == "import":
         with CONFIG_LOCK:
             v2, _ = config_schema.load_v2(CONFIG_PATH, auto_migrate=False)
@@ -1128,7 +1135,7 @@ def library_root(source: str = "library") -> str:
         if not os.path.isdir(root):
             raise ValueError(f"import folder not found: {root or '(empty)'} (set Import folder in Settings)")
         return root
-    root = str(default_library_dir(resolve_comfyui_root(CONFIG_PATH)))
+    root = str(default_library_dir(comfy))
     if not os.path.isdir(root):
         raise ValueError(f"workflows folder not found: {root} (set My workflows in Settings)")
     return root
@@ -1149,7 +1156,7 @@ def library_view(source: str) -> dict:
     index = library.pack_index(custom, storage)
     nodes = library.node_map(custom)
     library.add_known_packs(result["rows"], nodes, index)
-    unused = library.unused_packs(result["rows"], nodes, index) if source == "library" else {}  # an import folder says nothing about what is in use
+    unused = library.unused_packs(result["rows"], nodes, index) if source == "library" else {}  # other folders say nothing about what is in use
     hidden = ("node_types", "hash", "parts", "pack_repos", "untagged", "core")  # only needed for the duplicate search and the pack links
     similar = {p for g in result["duplicates"] if g["kind"] == "similar" for p in g["paths"]}
     return {**result, "rows": [{k: v for k, v in r.items() if k not in hidden} for r in result["rows"]],
@@ -1169,12 +1176,12 @@ def library_scan_job(job: dict, source: str) -> dict:
     root = library_root(source)
     picks = LIBRARY_SCANS.get(source, {}).get("picks", {})
     dest, known = "", {}
-    if source == "import":
+    if source != "library":
         dest = library_root()
         job["log"].append(f"Reading {dest} to skip what you already have")
         known = library.graphs(library.scan(dest, progress("My workflows"), cache=PARSED)["rows"])
     job["log"].append(f"Scanning {root}")
-    result = library.scan(root, progress("Import folder" if dest else "Workflows"), dest, known, picks, PARSED, library.original_names(root, LOG_DIR))
+    result = library.scan(root, progress({"library": "Workflows", "github": "GitHub", "import": "Import folder"}[source]), dest, known, picks, PARSED, library.original_names(root, LOG_DIR))
     LIBRARY_SCANS[source] = {"result": result, "picks": picks, "dest": dest, "known": known}
     errors = sum(r["status"] == "error" for r in result["rows"])
     images = sum(r["image"] for r in result["rows"])
@@ -1183,7 +1190,7 @@ def library_scan_job(job: dict, source: str) -> dict:
 
 
 def library_post(action: str, body: dict) -> dict:
-    source = "import" if body.get("source") == "import" else "library"
+    source = body.get("source") if body.get("source") in LIBRARY_SOURCES else "library"
     if action == "undo":
         with LIBRARY_LOCK:
             return library.undo_last(LOG_DIR)
@@ -1242,9 +1249,11 @@ def library_post(action: str, body: dict) -> dict:
             errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED)
             return {**library_view(source), "errors": errors}
         if action == "delete":
+            if source == "github":
+                raise ValueError("downloaded workflows are managed in Sources")
             return library.delete(root, paths, LOG_DIR, source == "library")
         moves = [{"from": str(m["from"]), "to": str(m["to"])} for m in body["moves"]]
-        return library.apply(root, library_root(), scan["result"]["rows"], moves, LOG_DIR, bool(body.get("remove")), scan["picks"])
+        return library.apply(root, library_root(), scan["result"]["rows"], moves, LOG_DIR, source == "import" and bool(body.get("remove")), scan["picks"])
 
 
 UPDATE_CONFIG = HERE / "update_comfy_repos_config.json"
@@ -1301,7 +1310,6 @@ def settings_state() -> dict:
             "custom_nodes_repo_path": paths.get("custom_nodes_repo_path", ""), "workflows_dir": str((v2.get("extras") or {}).get("workflows_dir") or ""),
             "workflows_library_dir": str((v2.get("extras") or {}).get("workflows_library_dir") or ""),
             "workflows_import_dir": str((v2.get("extras") or {}).get("workflows_import_dir") or ""),
-            "workflows_favorites_dir": str((v2.get("extras") or {}).get("workflows_favorites_dir") or ""),
             "wheel_dir": str(wheel.get("wheel_dir") or ""),
         },
         "wheel_default": str(HERE / "whl"),
@@ -1339,7 +1347,7 @@ def save_settings(body: dict) -> dict:
         if not ok:
             warnings.append(f"ComfyUI root does not look like a ComfyUI folder ({', '.join(reasons)})")
     for label, value in (("ComfyUI custom_nodes folder", paths.get("custom_nodes_path")), ("node storage folder", paths.get("custom_nodes_repo_path")),
-                         ("My workflows folder", paths.get("workflows_library_dir")), ("import folder", paths.get("workflows_import_dir")), ("favorites folder", paths.get("workflows_favorites_dir")), *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
+                         ("My workflows folder", paths.get("workflows_library_dir")), ("import folder", paths.get("workflows_import_dir")), *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
         if str(value or "").strip() and not os.path.isdir(str(value).strip()):
             warnings.append(f"{label} does not exist: {value}")
     for key in ("workflows_dir", "wheel_dir"):
@@ -1360,7 +1368,7 @@ def save_settings(body: dict) -> dict:
             "custom_nodes_paths": [str(p).strip() for p in paths.get("custom_nodes_paths", []) if str(p).strip()],
         })
         extras = v2.setdefault("extras", {})
-        for key in ("workflows_dir", "workflows_library_dir", "workflows_import_dir", "workflows_favorites_dir"):
+        for key in ("workflows_dir", "workflows_library_dir", "workflows_import_dir"):
             if str(paths.get(key) or "").strip():
                 extras[key] = str(paths[key]).strip()
             else:
@@ -1515,7 +1523,7 @@ class Handler(BaseHTTPRequestHandler):
                 run_in_thread(job, repos_scan_job, str(body.get("kind", "nodes")), bool(body.get("fetch", True)), bool(body.get("include_disabled")), [str(x) for x in body.get("names", [])])
                 self.send_json({"job": job["id"]})
             elif self.path == "/api/library_scan":
-                source = "import" if body.get("source") == "import" else "library"
+                source = body.get("source") if body.get("source") in LIBRARY_SOURCES else "library"
                 job = new_job("library", source)
                 run_in_thread(job, library_scan_job, source)
                 self.send_json({"job": job["id"]})
@@ -1650,13 +1658,14 @@ def shutdown() -> None:
 def port_in_use(port: int) -> bool:
     # connect probe: on Windows SO_REUSEADDR lets bind() succeed on a port that is already listening
     with socket.socket() as s:
+        s.settimeout(0.1)  # Windows retries a refused connection for 2 s
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
 def is_this_gui(port: int) -> bool:
     try:
-        return "venvs" in requests.get(f"http://127.0.0.1:{port}/api/state", timeout=2).json()
-    except (requests.RequestException, ValueError):
+        return "const TOKEN = " in requests.get(f"http://127.0.0.1:{port}/", timeout=10).text  # the page: cheap even on a busy server
+    except requests.RequestException:
         return False
 
 
@@ -1665,14 +1674,17 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
+    busy = [p for p in range(args.port, args.port + 10) if port_in_use(p)]
+    # a second instance would have its own jobs, and Quit would leave it running; it may sit above a port that is free again
+    running = next((p for p in busy if is_this_gui(p)), None)
+    if running:
+        url = f"http://127.0.0.1:{running}/"
+        print(f"ComfyUI utils GUI is already running: {url}")
+        if not args.no_browser:
+            open_browser(url)
+        return
     port = args.port
-    while port_in_use(port):
-        if is_this_gui(port):  # a second instance would have its own jobs: results of a scan started in one are invisible in the other
-            url = f"http://127.0.0.1:{port}/"
-            print(f"ComfyUI utils GUI is already running: {url}")
-            if not args.no_browser:
-                open_browser(url)
-            return
+    while port in busy:
         port += 1
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"

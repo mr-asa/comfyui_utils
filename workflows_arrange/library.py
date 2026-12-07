@@ -16,23 +16,28 @@ from typing import Callable, Dict, List, Optional
 
 from PIL import Image
 
-from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
+from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, family_of_file, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
 
 JOURNAL_PREFIX = "workflow_moves_"
 SUFFIXES = (".json",) + IMAGE_SUFFIXES
+DOWNLOADS = ""  # realpath of the folder the workflow sources are synced into (the caller sets it): not part of the library
 
 
 def is_protected(rel: str) -> bool:
-    """Folders that are never reorganized: clones and links, "_x" / ".x" folders and the names in rules.json."""
-    return any(p.startswith(("_", ".")) or p.lower() in RULES["protected_dirs"] for p in rel.split("/")[:-1])
+    """Folders that are never reorganized: "_x" ones."""
+    return any(p.startswith("_") for p in rel.split("/")[:-1])
+
+
+def is_download(path: str) -> bool:
+    return bool(DOWNLOADS) and os.path.join(os.path.realpath(path), "").lower().startswith(os.path.join(DOWNLOADS, "").lower())
 
 
 def is_locked(root: str, rel: str) -> bool:
-    """Protected where it is listed, a link that leads into a protected folder, or a "_x.json" file (kept for the system)."""
+    """Protected where it is listed, a link that leads into a protected or downloaded folder, or a "_x.json" file (kept for the system)."""
     base = os.path.join(os.path.realpath(root), "")
     real = os.path.realpath(os.path.join(root, rel))
     inner = real[len(base):].replace(os.sep, "/") if real.lower().startswith(base.lower()) else ""
-    return is_protected(rel) or is_protected(inner) or rel.rpartition("/")[2].startswith("_")
+    return is_protected(rel) or is_protected(inner) or is_download(os.path.join(root, rel)) or rel.rpartition("/")[2].startswith("_")
 
 
 def list_files(root: str) -> List[str]:
@@ -45,7 +50,7 @@ def list_files(root: str) -> List[str]:
             if os.path.realpath(up) == real:  # a link back to one of its own parents
                 dirs[:] = files[:] = []
                 break
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and os.path.realpath(os.path.join(folder, d)).lower() != DOWNLOADS.lower()]
         rel = os.path.relpath(folder, root)
         out += [f if rel == "." else f"{rel}/{f}".replace(os.sep, "/") for f in files if f.lower().endswith(SUFFIXES) and not f.startswith(".")]
     return sorted(out, key=str.lower)
@@ -178,6 +183,10 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
             version = f"_v{row['version']}" if row["version"] else ""
             if rename:
                 words = _author_words(row) or [f for f in row["features"] if f not in shared.get(row["suggested"], ())][:3] or row["rare"]
+                if row["family_source"] == "api nodes":  # one folder for all cloud services: the name starts with the one that is called
+                    services = dict(RULES["api_nodes"])
+                    words = [row["features"][0].replace("_", "-"), *(w for w in _author_words(row)  # other model and service names would contradict it
+                             if w not in services and not family_of_file(w) and not any(re.search(p, w, re.I) for p in services.values()))]
                 stem = f"{row['task']}_{'-'.join(list(dict.fromkeys('-'.join(words).split('-')))[:6]) or 'basic'}{version}_L{row['complexity']}"
             else:
                 stem = Path(row["name"]).stem
@@ -516,7 +525,7 @@ def apply(root: str, dest: str, rows: List[dict], moves: List[dict], journal_dir
             row = by_path.get(m["from"])
             if row is None:
                 raise ValueError("not in the last scan")
-            if row["locked"] or is_protected(m["to"]):
+            if row["locked"] or is_protected(m["to"]) or is_download(target):
                 raise ValueError("protected")
             if root == dest and not row["image"]:
                 _move(dest, m["from"], m["to"])

@@ -6,6 +6,23 @@
         {"name": "renderformer", "files": "render.?former", "nodes": "^PHRF"},
         {"name": "relayvsr", "files": "relay.?vsr", "nodes": "RelayVSR"},
         {"name": "wevisone", "files": "wevisone", "nodes": "^WeVisOne"},
+        {"name": "pixal3d", "files": "pixal.?3d", "nodes": "Pixal3D"},
+        {"name": "trellis", "files": "trellis", "nodes": "Trellis"},
+        {"name": "tripo", "files": "(?<![a-z])tripo", "nodes": "Tripo(SR|SG|Splat)"},
+        {"name": "sam3d", "files": "sam.?3d", "nodes": "SAM3D"},
+        {"name": "idol", "files": "(^|/)idol[-_](fp|bf)"},
+        {"name": "moge", "files": "(?<![a-z])moge", "nodes": "MoGe"},
+        {"name": "stable_3d", "files": "sv3d|zero.?123", "nodes": "SV3D|Zero123"},
+        {"name": "stable_audio", "files": "stable.?audio", "nodes": "StableAudio"},
+        {"name": "yue", "files": "(?<![a-z])yue(?![a-z])", "nodes": "YuE2|^YuE"},
+        {"name": "mmaudio", "files": "mmaudio", "nodes": "MMAudio"},
+        {"name": "breeze_tts", "files": "breeze.?tts", "nodes": "Breeze.?TTS"},
+        {"name": "chatterbox", "files": "chatterbox", "nodes": "Chatterbox"},
+        {"name": "vibevoice", "files": "vibe.?voice", "nodes": "VibeVoice"},
+        {"name": "f5_tts", "files": "(?<![a-z0-9])f5.?tts", "nodes": "F5.?TTS"},
+        {"name": "kokoro", "files": "kokoro", "nodes": "Kokoro"},
+        {"name": "index_tts", "files": "index.?tts", "nodes": "IndexTTS"},
+        {"name": "cosyvoice", "files": "cosy.?voice", "nodes": "CosyVoice"},
         {"name": "ace_step", "files": "ace.?step", "nodes": "AceStep"},
         {"name": "sensenova", "files": "sense.?nova", "nodes": "SenseNova"},
         {"name": "z_image", "files": "z[-_. ]?image|(?<![a-z])zit(?![a-z])", "nodes": "ZImage"},
@@ -52,6 +69,8 @@
         "omnigen2": "omnigen", "chroma": "chroma", "pixart": "pixart", "ideogram4": "ideogram", "krea2": "krea", "longcat_image": "longcat"
     },
     "file_kinds": [
+        ["detector", "birefnet|(^|/)moge|depth.?anything"],
+        ["audio", "mmaudio"],
         ["detector", "(^|/)(sam[0-9_]|face_|hand_)|yolo|rt_detr|sdpose"],
         ["upscaler", "supir|seedvr.*vae|codeformer|gfpgan"]
     ],
@@ -66,9 +85,9 @@
         ["diffusion", "unet|checkpoint|ckpt|diffusion|model.?loader|load.*model|modelload|loader.?gguf|gguf.?loader"]
     ],
     "domains": [
-        ["3d", "^Hy3D|Hunyuan3D|SaveGLB|(Load|Preview|Save)3D|Trellis|MeshExport|^TripoSR"],
+        ["3d", "^Hy3D|Hunyuan3D|SaveGLB|(Load|Preview|Save)3D|Trellis|Pixal3D|TripoSplat|GaussianSplat|SAM3DBody|MeshExport|^TripoSR"],
         ["video", "SaveVideo|CreateVideo|SaveWEBM|VHS_VideoCombine|VHS_LoadVideo|LoadVideo|VideoSave|EmptyHunyuanLatentVideo|EmptyLTXVLatentVideo|LTXVEmptyLatent|LTXVImgToVideo|ImageToVideo|WanVideo|AnimateDiff"],
-        ["audio", "SaveAudio|PreviewAudio|(?<![a-z])TTS|Higgs"]
+        ["audio", "SaveAudio|PreviewAudio|VAEDecodeAudio|EmptyLatentAudio|YuE2|(?<![a-z])TTS|Higgs"]
     ],
     "video_families": ["ltx", "wan"],
     "task_names": [
@@ -93,7 +112,7 @@
     ],
     "api_family": "api",
     "api_nodes": [
-        ["seedream", "Seedream"],
+        ["tripo", "^Tripo(?!SR|SG|Splat)\\w+Node"], ["meshy", "^Meshy"], ["rodin", "^Rodin3D"], ["hunyuan3d", "^Tencent"], ["elevenlabs", "^ElevenLabs"], ["fish_audio", "^FishAudio"], ["sonilo", "^Sonilo"], ["mirelo", "^Mirelo"], ["seed_audio", "SeedAudio"], ["heygen", "^HeyGen"], ["pika", "^Pika"], ["veed", "^Veed"], ["seedream", "Seedream"],
         ["seedance", "Seedance"],
         ["nano_banana", "Nano ?Banana"],
         ["kling", "^Kling"],
@@ -101,8 +120,8 @@
         ["runway", "^Runway(?=[A-Z])"],
         ["luma", "^Luma(Image|Video)"],
         ["recraft", "^Recraft"],
-        ["ideogram", "^IdeogramV[1-3]"],
-        ["gemini", "Gemini"],
+        ["ideogram", "^IdeogramV[0-9]"],
+        ["fluxpro", "^Flux(Pro|Kontext(Pro|Max)|2(Pro|Max))"], ["gemini", "Gemini"],
         ["gpt", "OpenAI|ChatGPT|GPT[-_ ]?(4|5|Image)"]
     ],
     "search_aliases": {"zit": "z_image", "zimage": "z_image", "xl": "sdxl", "sd1.5": "sd15", "ups": "upscale", "inp": "inpaint", "outp": "outpaint", "seg": "segment"},
@@ -123,7 +142,6 @@
     "folders": {"video": "video", "audio": "audio", "3d": "3d", "upscale": "upscale", "inpaint": "inpaint-outpaint", "outpaint": "inpaint-outpaint", "style": "style-transfer", "segment": "segmentation"},
     "default_folder": "image",
     "multi_model_dir": "common",
-    "protected_dirs": ["github", "user"],
     "multi_families": 3,
     "note_nodes": "^(Markdown)?Note$|^Label \\(rgthree\\)$",
     "pass_nodes": "^Reroute|^(Set|Get)Node$",
@@ -140,7 +158,7 @@
         ["prompt-llm", "LLM|Ollama|TextGenerate|Prompt.?Enhance|QwenVL|Florence|Gemini"],
         ["interpolate", "RIFE|FILM ?VFI|Interpolat"]
     ],
-    "name_junk": "^(safetensors|json|lora|loras|rank|step\\d*|steps|rank\\d+|r\\d+|bf16|new|subgraph|group|untitled|unsaved|copy|final|comfyui|wf|api|and|the|for|with|to)$",
+    "name_junk": "^(safetensors|json|lora|loras|rank|step\\d*|steps|rank\\d+|r\\d+|bf16|new|subgraph|group|untitled|unsaved|copy|final|comfyui|wf|api|and|the|for|with|to|by|multi)$",
     "heading_junk": "about|report|issue|tips|recommended|model|download|link|install|requirement|read ?me|note|instruction|setup|how to|guide|author|support|follow|公众号",
     "duplicate_similarity": 0.97
 }

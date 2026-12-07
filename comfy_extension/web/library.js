@@ -32,7 +32,12 @@ async function open(reload) {
 }
 
 window.addEventListener("message", async (e) => {
-    if (e.origin !== origin || e.source !== frame?.contentWindow || e.data?.type !== "comfyui-utils-load") return;
+    if (e.origin !== origin || e.source !== frame?.contentWindow) return;
+    if (e.data?.type === "comfyui-utils-quit") {
+        overlay.style.display = "none";
+        frame.removeAttribute("src");
+    }
+    if (e.data?.type !== "comfyui-utils-load") return;
     const { workflow, name } = e.data;
     overlay.style.display = "none";
     if (Array.isArray(workflow.nodes)) await app.loadGraphData(workflow, true, true, name);

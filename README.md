@@ -58,7 +58,9 @@ What changed in the toolbox and why:
 - **See a workflow without opening it.** Its details show a drawing of the graph; click it for a large view with zoom, pan and subgraphs.
 - **About column.** LoRAs, subgraphs, kinds of nodes and the number of loaded images, also searchable.
 - **Library inside ComfyUI.** **Settings → Add to ComfyUI** puts a **Library** button into the ComfyUI top bar (the library is scanned when ComfyUI starts); **Load in ComfyUI** opens the chosen workflow there.
-- **Settings** folders are grouped (ComfyUI, workflows, wheels), empty fields show their defaults, and there is a new **Favorites git folder** for a coming sync.
+- **Settings** folders are grouped (ComfyUI, workflows, wheels), empty fields show their defaults.
+- **3D and audio models** are recognized: Trellis, Pixal3D, TripoSplat, MoGe, SAM 3D, Stable Audio, YuE, MMAudio, common TTS engines and cloud 3D / audio services.
+- **GitHub, Import folder, My workflows** are now separate sections of the Library tree. Downloaded workflows are listed apart, wherever that folder lies, and can be copied into your collection; only names starting with `_` protect your own files.
 - **API format workflows** now have a preview (with a generated layout), and files holding `NaN` open again.
 - **Cards.** A new view that shows every workflow as a drawing; images show their picture or the graph (switch for all, or per card).
 - **Arrow keys** walk the list, and the details follow.

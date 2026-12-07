@@ -8,11 +8,12 @@ Without --apply nothing is changed.
 from __future__ import annotations
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
 
-from comfyui_root import default_library_dir, resolve_comfyui_root
+from comfyui_root import default_library_dir, default_workflows_dir, resolve_comfyui_root
 
 from . import library
 from .parse import parse_file
@@ -40,7 +41,9 @@ def main() -> None:
         row.pop("parts")
         print(json.dumps(row, indent=2, ensure_ascii=False))
         return
-    root = args.path or str(default_library_dir(resolve_comfyui_root(str(HERE / "config.json"))))
+    comfy = resolve_comfyui_root(str(HERE / "config.json"))
+    library.DOWNLOADS = os.path.realpath(default_workflows_dir(comfy))
+    root = args.path or str(default_library_dir(comfy))
     result = library.scan(root, originals=library.original_names(root, journal))
     rows = result["rows"]
     print(f"{root}: {len(rows)} workflows, {len(result['duplicates'])} duplicate groups")
