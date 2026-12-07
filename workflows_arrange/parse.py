@@ -262,7 +262,7 @@ def detect_task(types: List[str], models: List[dict], domain: str, filename: str
     def has(pattern: str) -> bool:
         return any(_search(pattern, t) for t in types)
 
-    renamed = re.match(r"([a-z0-9]+)_.*_L[1-5](_\d+)?\.json$", filename)  # our own <task>_<variant>_L<n> names the task first
+    renamed = re.match(r"([a-z0-9]+)_.*_L[1-5](_\d+)?\.json$", filename)  # our own <task>_<words>_L<n> names the task first
     if renamed and renamed[1] in TASKS:
         return renamed[1]
     words = (split_words(filename), filename.lower().replace("_", " ").replace("-", " "))
@@ -304,23 +304,37 @@ def complexity(nodes: List[dict]) -> int:
     return min(5, level + any(_search(RULES["switch_nodes"], n["type"]) for n in nodes))
 
 
-def variant_name(models: List[dict], families: List[str], task: str, filename: str) -> str:
-    """The distinguishing words of the main model file (or of the file name), without family, task and quantization noise."""
-    primary = next((m["file"] for m in models if m["kind"] == "diffusion" and m["active"]), "")
-    skip = {task, "image", "workflow", *families}
-    for source in (primary.rsplit("/", 1)[-1], filename):
-        tokens = [t for t in re.split(r"[^a-z0-9.]+|(?<!\d)\.|\.(?!\d)", MODEL_FILE_RE.sub("", source).lower().replace(".json", "")) if t]
-        keep = [t for t in tokens if len(t) > 1 and not re.search(RULES["variant_junk"], t)
-                and not any(t == s or re.fullmatch(rf"{re.escape(s)}[\d.]+", t) for s in skip)]
-        if keep:
-            return "_".join(dict.fromkeys(keep[:3]))
-    return "generic"
-
-
 def file_version(filename: str) -> str:
     """The "v1.0.1" an author put into the file name."""
     found = re.findall(r"(?<![a-z0-9])v(\d+(?:\.\d+)*)(?![a-z0-9])", Path(filename).stem, re.I)
     return found[-1] if found else ""
+
+
+def name_words(name: str, families: List[str], task: str = "") -> List[str]:
+    """The words of a name that tell something: no family, task, version, quantization or other noise."""
+    for family in RULES["families"]:
+        if family["name"] in families and "files" in family:
+            name = re.sub(family["files"], " ", name, flags=re.I)
+    skip = {task, "image", "workflow", "workflows", *families}
+    tokens = re.findall(r"[^\W_]+(?:\.\d+)*", MODEL_FILE_RE.sub("", name).lower())
+    return list(dict.fromkeys(t for t in tokens if len(t) > 1 and not _search(RULES["variant_junk"], t) and not _search(RULES["name_junk"], t)
+                              and not any(t == s or re.fullmatch(rf"{re.escape(s)}[\d.]+", t) for s in skip)))
+
+
+def features(data: dict, nodes: List[dict], models: List[dict], families: List[str], task: str) -> List[str]:
+    """What sets a workflow apart, the most telling first: the heading of its notes, LoRAs, named subgraphs, kinds of nodes, words of the main model."""
+    def words(name: str) -> str:
+        return "-".join(name_words(name, families, task)[:3])
+
+    found = (re.search(r"^#{1,3} +(.+)", str(n["values"][0]), re.M) for n in nodes if n["values"] and _search(RULES["note_nodes"], n["type"]))
+    heading = next((m[1] for m in found if m and not _search(RULES["heading_junk"], m[1])), "")
+    out = [words(re.sub(r"\]\([^)]*\)|https?://\S+", " ", heading))]
+    out += [words(m["file"].rsplit("/", 1)[-1]) for m in models if m["kind"] == "lora" and m["active"]]
+    out += [words(str(s.get("name") or "")) for s in (data.get("definitions") or {}).get("subgraphs") or []]
+    out += [name for name, pattern in RULES["feature_nodes"] if any(n["active"] and _search(pattern, n["type"]) for n in nodes)]
+    primary = next((m["file"] for m in models if m["kind"] == "diffusion" and m["active"]), "")
+    out.append(words(primary.rsplit("/", 1)[-1]))
+    return list(dict.fromkeys(f for f in out if f and f != task))
 
 
 def signature(node: dict) -> str:
@@ -346,10 +360,14 @@ def graph_parts(nodes: List[dict]) -> List[str]:
             for item in [(n["type"], n["active"]), *((n["type"], i, v) for i, v in enumerate(n["stable"]))]]
 
 
+def _json(text: str):
+    return json.loads(text, parse_constant=lambda _: None)  # NaN and Infinity: Python takes them, the browser does not
+
+
 def read_workflow(path: str):
     """The workflow of a JSON file, or the one ComfyUI stored in an image (None if it has none)."""
     if not path.lower().endswith(IMAGE_SUFFIXES):
-        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return _json(Path(path).read_text(encoding="utf-8-sig"))
     try:
         with Image.open(path) as image:
             texts = {k: image.info.get(k) for k in ("workflow", "prompt")}
@@ -361,8 +379,12 @@ def read_workflow(path: str):
         return None
     for text in texts.values():
         if isinstance(text, str) and text.lstrip().startswith("{"):
+            try:  # a PNG text chunk is read as Latin-1, some tools write UTF-8 into it
+                text = text.encode("latin-1").decode("utf-8")
+            except UnicodeError:
+                pass
             try:
-                return json.loads(text.rstrip("\0 "))
+                return _json(text.rstrip("\0 "))
             except ValueError:
                 continue
     return None
@@ -373,7 +395,7 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
     `pick` = {"family", "task"} chosen by hand; without it the ones saved in the workflow are used."""
     filename = Path(path).name
     row = {"name": filename, "error": "", "format": "", "families": [], "used_families": [], "family_source": "", "generation": "", "domain": "", "task": "", "complexity": 0,
-           "variant": "", "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "", "parts": [],
+           "features": [], "images": 0, "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "", "parts": [],
            "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False}
     try:
         stat = Path(path).stat()
@@ -421,7 +443,8 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
         counts[n["type"]] = counts.get(n["type"], 0) + 1
     compared = [n for n in entries if not _search(aside, n["type"])] if working else nodes  # a file of notes only is told apart by them
     row.update(format="ui" if isinstance(data.get("nodes"), list) else "api", families=families, used_families=used, family_source=source, generation=detect_generation(models, used), domain=domain, task=task,
-               complexity=complexity(nodes), variant=api or variant_name(models, families, task, name), num_nodes=len(nodes), models=models,
+               complexity=complexity(nodes), features=([api] if api else []) + features(data, nodes, models, families, task),
+               images=sum(n["active"] and _search(RULES["image_input_nodes"], n["type"]) for n in nodes), num_nodes=len(nodes), models=models,
                node_types=counts, packs=sorted({n["pack"] for n in nodes if n["pack"]}), pack_repos={n["pack"]: n["repo"] for n in nodes if n["pack"] and n["repo"]},
                untagged=sorted({n["type"] for n in nodes if not n["tagged"] and not _search(RULES["note_nodes"], n["type"])}),
                core=sorted({n["type"] for n in nodes if n["core"]}),

@@ -17,7 +17,7 @@ Images (`png`, `webp`, `jpg`) that carry a workflow are listed too; arranging or
 | File | Content |
 |---|---|
 | `rules.json` | all keywords and limits; extend this, not the code |
-| `parse.py` | one file → models, families, domain, task, complexity, variant |
+| `parse.py` | one file → models, families, domain, task, complexity, features |
 | `library.py` | folder scan, duplicates and their diff, node packs on disk, new places, moves, deletions, undo journal and trash (`install_logs/`) |
 | `models.py` | model files on disk (`models` and `extra_model_paths.yaml`): have / similar (quantization, shared words) / missing |
 | `__main__.py` | console view |
@@ -27,7 +27,7 @@ Images (`png`, `webp`, `jpg`) that carry a workflow are listed too; arranging or
 - **Models**: every widget / input value that is a model file; the kind comes from the node type (`model_kinds`), a few from the file name (`file_kinds`).
 - **Family**: every base model file, switched-off ones included (the folder follows the ones in use; `multi_families` or more go to `common`) → CLIP loader type → LoRA / ControlNet / VAE names → node types → file name; a file of the library kept in `common/` that names none counts as `common`. Muted and bypassed nodes only count when nothing else does.
 - **Generations**: families that mix model versions get a subfolder, `<family>/<generation>/<folder>` (`generations`: qwen, flux, wan), told by the base model file names; none when the files name no generation or several.
-- **Cloud APIs**: a graph without a local base model that calls a service (`api_nodes`) gets the family `api`; the service name replaces the variant in a renamed file.
+- **Cloud APIs**: a graph without a local base model that calls a service (`api_nodes`) gets the family `api`; the service name is the first feature.
 - **Techniques**: examples of a method, not of a model, live in `techniques/<task>`. Found automatically for graphs that load no base model and have no other task, by node types or file name (`technique_nodes`: loops, llm, text, filters); anything else goes there by setting family `techniques`, or by keeping it in that folder.
 - **By hand**: `extra.arrange` = `{family, task}` inside a workflow overrides both (the GUI's **Set** row writes it).
 - **Domain** (3d, video, audio, else image): by node types (`domains`); in a graph that saves pictures (`image_output_nodes`), loading a video does not make it `video`.
@@ -47,4 +47,6 @@ Images (`png`, `webp`, `jpg`) that carry a workflow are listed too; arranging or
 
 ## Naming
 
-Files keep their names unless renaming is asked for: `<task>_<variant>[_v<version>]_L<1-5>.json`, the version taken from the old name. Existing files are never overwritten (`_2`, `_3`, …).
+Files keep their names unless renaming is asked for: `<task>_<words>[_v<version>]_L<1-5>.json`, the version taken from the old name. The words are the author's (the current name, or the one it had before the first move, from the journals; `name_junk` and family words dropped); an old `<task>_<model word>_L<n>` name or an empty one gives up to 3 features that not every file of the target folder has.
+
+**Features** (GUI column **About**): the first heading of the notes (`heading_junk` ones skipped), LoRA names, subgraph names, `feature_nodes`, words of the main model file. A workflow with none gets up to 2 custom node names that fewer than 3 files of its target folder have. Existing files are never overwritten (`_02`, `_03`, …).

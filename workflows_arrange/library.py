@@ -1,17 +1,22 @@
 """A workflows folder: scan, duplicates, node packs, suggested places, moves, imports, deletions and their undo. Nothing here prints or prompts."""
 
 from __future__ import annotations
+import base64
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, load_nodes, pack_key, parse_file, read_workflow, signature
+from PIL import Image
+
+from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
 
 JOURNAL_PREFIX = "workflow_moves_"
 SUFFIXES = (".json",) + IMAGE_SUFFIXES
@@ -125,9 +130,45 @@ def find_duplicates(rows: List[dict]) -> List[dict]:
     return groups
 
 
+def original_names(root: str, journal_dir: Path) -> Dict[str, str]:
+    """{path as it is now: the file name it had before this tool first moved it}, replayed from the move journals."""
+    names: Dict[str, str] = {}
+    for journal in sorted(journal_dir.glob(JOURNAL_PREFIX + "*.json")):
+        data = json.loads(journal.read_text(encoding="utf-8"))
+        if os.path.normcase(data["root"]) != os.path.normcase(root):
+            continue
+        for m in data["moves"]:
+            names[m["to"]] = names.pop(m["from"], m["from"].rpartition("/")[2])
+    return names
+
+
+def _author_words(row: dict) -> List[str]:
+    """The words of the name the author gave; [] for names that say nothing and for <task>_<one word>_L<n>, as this tool used to name by the model."""
+    stem = Path(row.get("original") or row["name"]).stem
+    if re.fullmatch(rf"(?:{'|'.join(TASKS)})_[^-]*_L[1-5](_\d+)?", stem):
+        return []
+    stem = re.sub(r"(_\d+)+_?$|\(\d+\)$", "", stem)  # counters of copies and of saved pictures
+    return [w for w in name_words(stem, row["families"], row["task"]) if not w.isdigit()][:6]
+
+
+def _rare_words(row: dict, used: Counter, files: int) -> List[str]:
+    """For a workflow with no features: its custom nodes that hardly another one of the target folder has."""
+    rare = sorted((t for t in row["node_types"] if t not in row["core"] and t != "subgraph" and (files < 3 or used[t] < 3)), key=lambda t: (used[t], t.lower()))
+    words = ("-".join(name_words(re.sub(r"(?<=[a-z0-9])(?=[A-Z][a-z])", " ", t), row["families"], row["task"])[:3]) for t in rare)
+    return list(dict.fromkeys(w for w in words if w))[:2]
+
+
 def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
     """Where each movable file would go inside `dest`, keeping its name ("target") or renamed ("target_renamed"); "" = nowhere.
-    Existing files are never overwritten and two files never get the same target: the name gets a number."""
+    Existing files are never overwritten and two files never get the same target: the name gets a two digit number."""
+    folders: Dict[str, List[dict]] = {}
+    for row in rows:
+        folders.setdefault(row["suggested"], []).append(row)
+    shared = {folder: set.intersection(*(set(r["features"]) for r in found)) for folder, found in folders.items() if len(found) > 1}  # what all of a folder has says nothing
+    for folder, found in folders.items():
+        used = Counter(t for r in found for t in r["node_types"])
+        for row in found:
+            row["rare"] = _rare_words(row, used, len(found)) if folder and not row["features"] else []
     for key, rename in (("target", False), ("target_renamed", True)):
         taken: set = set()
         for row in rows:
@@ -135,12 +176,16 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
             if row["status"] not in ("move", "new", "ok") or (row["status"] == "ok" and not rename):
                 continue
             version = f"_v{row['version']}" if row["version"] else ""
-            stem = f"{row['task']}_{row['variant']}{version}_L{row['complexity']}" if rename else Path(row["name"]).stem
+            if rename:
+                words = _author_words(row) or [f for f in row["features"] if f not in shared.get(row["suggested"], ())][:3] or row["rare"]
+                stem = f"{row['task']}_{'-'.join(list(dict.fromkeys('-'.join(words).split('-')))[:6]) or 'basic'}{version}_L{row['complexity']}"
+            else:
+                stem = Path(row["name"]).stem
             own = None if importing or row["image"] else row["path"].lower()  # a file moved inside dest may keep its own place
             target, n = f"{row['suggested']}/{stem}.json", 1
             while target.lower() != own and (target.lower() in taken or os.path.exists(os.path.join(dest, target))):
                 n += 1
-                target = f"{row['suggested']}/{stem}_{n}.json"
+                target = f"{row['suggested']}/{stem}_{n:02d}.json"
             if target.lower() != own:  # a difference in letter case only is the same place on Windows
                 taken.add(target.lower())
                 row[key] = target
@@ -176,11 +221,12 @@ def settle(root: str, rows: List[dict], dest: str = "", known: Optional[Dict[str
 
 
 def scan(root: str, progress: Optional[Callable[[int, int, str], None]] = None, dest: str = "", known: Optional[Dict[str, str]] = None,
-         picks: Optional[Dict[str, dict]] = None, cache: Optional[dict] = None) -> dict:
+         picks: Optional[Dict[str, dict]] = None, cache: Optional[dict] = None, originals: Optional[Dict[str, str]] = None) -> dict:
     files = list_files(root)
     rows = []
     for i, rel in enumerate(files, 1):
         row = read_row(root, rel, (picks or {}).get(rel), not dest, cache)
+        row["original"] = (originals or {}).get(rel, "")
         if not (row["image"] and row["error"]):  # most images carry no workflow
             rows.append(row)
         if progress:
@@ -232,7 +278,7 @@ def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: s
                 _save_pick(resolve_inside(root, rel), pick)
                 if cache is not None:
                     cache.pop(os.path.join(root, rel), None)  # the date stays and the size may too
-            rows[at[rel]] = read_row(root, rel, picks.get(rel), not dest)
+            rows[at[rel]] = {**read_row(root, rel, picks.get(rel), not dest), "original": row["original"]}
         except (OSError, ValueError) as e:
             errors.append(f"{rel}: {e}")
     settle(root, rows, dest, known)
@@ -329,6 +375,20 @@ def unused_packs(rows: List[dict], nodes: Dict[str, List[str]], index: Dict[str,
 def _text(value) -> str:
     """Texts as written, so their line breaks survive; everything else as JSON."""
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def graph(root: str, rel: str) -> dict:
+    """The saved workflow itself, for the page to draw."""
+    return {"workflow": read_workflow(resolve_inside(root, rel, SUFFIXES))}
+
+
+def picture(root: str, rel: str) -> dict:
+    """An image that carries a workflow, scaled down for the page."""
+    with Image.open(resolve_inside(root, rel, IMAGE_SUFFIXES)) as image:
+        image.thumbnail((1024, 1024))
+        small = io.BytesIO()
+        image.convert("RGB").save(small, "JPEG", quality=85)
+    return {"url": "data:image/jpeg;base64," + base64.b64encode(small.getvalue()).decode("ascii")}
 
 
 def diff(root: str, first: str, second: str) -> dict:

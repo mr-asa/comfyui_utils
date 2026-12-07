@@ -139,7 +139,7 @@ def listed_packages() -> List[str]:
 
 def load_catalog(remote: bool, status: Optional[List[dict]] = None) -> Tuple[List[Wheel], Path, List[str]]:
     cfg = json.loads(SOURCES_PATH.read_text(encoding="utf-8")) if SOURCES_PATH.exists() else {}
-    wheel_dir = Path(cfg.get("wheel_dir", HERE / "whl"))
+    wheel_dir = Path(cfg.get("wheel_dir") or HERE / "whl")
     wanted = [canonicalize_name(p) for p in cfg.get("packages", [])]
     catalog = scan_local(wheel_dir)
     if remote:

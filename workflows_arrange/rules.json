@@ -132,5 +132,15 @@
     "switch_nodes": "Switch|Bypasser|Anything Everywhere|^GetNode$|Pipe",
     "complexity_nodes": [50, 100, 150, 200],
     "variant_junk": "^(fp(8|16|32)|bf16|int[48]|nvfp4|q\\d(_.*)?|e4m3fn|e5m2|gguf|scaled|mixed|fp8mixed|convrot|pruned|ema|emaonly|comfy|kj|transformer|only|multi|pytorch|diffusion|model|dev|base|v\\d+(\\.\\d+)*|l[1-5]|\\d+(\\.\\d+)?b?)$",
+    "feature_nodes": [
+        ["upscale", "UltimateSDUpscale|SeedVR2|SUPIR|ImageUpscaleWithModel|LatentUpscale|TiledUpscale|Upscaler"],
+        ["detailer", "Detailer"],
+        ["controlnet", "ControlNet.*Apply|Apply.*ControlNet"],
+        ["segment", "(?<![a-z])SAM[0-9_]|Segment|RemoveBackground|RMBG"],
+        ["prompt-llm", "LLM|Ollama|TextGenerate|Prompt.?Enhance|QwenVL|Florence|Gemini"],
+        ["interpolate", "RIFE|FILM ?VFI|Interpolat"]
+    ],
+    "name_junk": "^(safetensors|json|lora|loras|rank|step\\d*|steps|rank\\d+|r\\d+|bf16|new|subgraph|group|untitled|unsaved|copy|final|comfyui|wf|api|and|the|for|with|to)$",
+    "heading_junk": "about|report|issue|tips|recommended|model|download|link|install|requirement|read ?me|note|instruction|setup|how to|guide|author|support|follow|公众号",
     "duplicate_similarity": 0.97
 }

@@ -24,7 +24,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="workflows_arrange")
     ap.add_argument("path", nargs="?", help="folder (default: the workflows folder from Settings) or one workflow file")
     ap.add_argument("--moves", action="store_true", help="list the suggested moves")
-    ap.add_argument("--rename", action="store_true", help="also rename to <task>_<variant>_L<n>.json")
+    ap.add_argument("--rename", action="store_true", help="also rename to <task>_<author's words or features>_L<n>.json")
     ap.add_argument("--apply", action="store_true", help="perform the suggested moves")
     ap.add_argument("--undo", action="store_true", help="take back the last --apply (or GUI move)")
     args = ap.parse_args()
@@ -41,7 +41,7 @@ def main() -> None:
         print(json.dumps(row, indent=2, ensure_ascii=False))
         return
     root = args.path or str(default_library_dir(resolve_comfyui_root(str(HERE / "config.json"))))
-    result = library.scan(root)
+    result = library.scan(root, originals=library.original_names(root, journal))
     rows = result["rows"]
     print(f"{root}: {len(rows)} workflows, {len(result['duplicates'])} duplicate groups")
     for title, counts in (("Status", Counter(r["status"] for r in rows)),

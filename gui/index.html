@@ -251,6 +251,22 @@ button.xmark:hover:enabled { border-color: var(--bad); } button.xmark.on { backg
 .dup { padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .dup .drow, .dup.drow { display: flex; gap: 10px; align-items: center; padding: 1px 0; }
 .dup a { cursor: pointer; overflow-wrap: anywhere; flex: 1; }
+#graphdlg { width: 96vw; max-width: 96vw; } #graphbody { height: 80vh; } #graphbody svg { cursor: grab; user-select: none; touch-action: none; }
+svg.graph { display: block; width: 100%; height: 100%; background: #222; fill: #ddd; }
+.preview { position: relative; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.preview img { width: 100%; height: 100%; object-fit: contain; } #graphbody img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.preview .pnote { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 0 6px; border-radius: 4px; background: #000a; color: #ddd; }
+.preview .pswap { position: absolute; top: 4px; right: 4px; font-size: 11px; padding: 0 6px; }
+#lib-graph { height: 220px; cursor: zoom-in; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; padding: 8px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 6px; cursor: pointer; font-size: 12.5px; min-width: 0; }
+.card.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.card .preview { height: 170px; margin-bottom: 4px; } .card .graph text { display: none; }
+.cname, .cabout { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; } .cname span, .cabout { text-overflow: ellipsis; overflow: hidden; } .cabout { display: block; min-height: 1.4em; }
+#lib-rows tr { scroll-margin-top: 32px; }
+.graph text { paint-order: stroke; stroke: #000; stroke-width: 3px; } .graph .ggroup { opacity: .25; } .graph .gwire { fill: none; stroke: #9a9a9a; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .6; }
+.graph .off { opacity: .35; } .graph .bypassed { opacity: .5; } .graph .bypassed rect { fill: #7a2a7a !important; }
+.graph .gsub rect:first-of-type { stroke: #ddd; stroke-width: 2; stroke-dasharray: 8 6; } .graph .gsub { cursor: pointer; }
 #diffdlg { width: min(1100px, 96vw); } #diffbody { padding: 4px 16px 12px; overflow: auto; max-height: 70vh; font-size: 13px; }
 #diffbody table { width: 100%; table-layout: fixed; } #diffbody td { white-space: pre-wrap; overflow-wrap: anywhere; }
 #diffdlg.full { width: 98vw; max-width: 98vw; } #diffbody table.src { font: 12px/1.35 ui-monospace, Consolas, monospace; }
@@ -456,11 +472,12 @@ header .spacer { flex: 1; }
       <button class="primary" id="lib-scan">Scan</button>
       <span class="sep"></span>
       <select id="lib-source" title="Your collection, or the folder you collect new workflows in (Settings → Import folder)"><option value="library">My workflows</option><option value="import">Import folder</option></select>
-      <select id="lib-view"><option value="table">Table</option><option value="stats">Statistics</option><option value="dups">Duplicates</option><option value="trash">Trash</option></select>
+      <select id="lib-view"><option value="table">Table</option><option value="cards">Cards</option><option value="stats">Statistics</option><option value="dups">Duplicates</option><option value="trash">Trash</option></select>
+      <select id="lib-pics" title="What the preview of a workflow stored in an image shows; the button on a preview switches that one"><option value="picture">images: picture</option><option value="graph">images: graph</option></select>
       <span class="muted" id="lib-root"></span>
     </div>
     <div class="grp"><span class="gl">Filter</span>
-      <input type="text" id="lib-search" placeholder="words, e.g. zit ups -turbo" size="28" title="Searches names, folders, families, tasks, models and node packs. Every word must match, in any order; -word excludes. Short names such as zit or ups stand for a family or a task.">
+      <input type="text" id="lib-search" placeholder="words, e.g. zit ups -turbo" size="28" title="Searches names (earlier ones too), folders, About, families, tasks, models and node packs. Every word must match, in any order; -word excludes. Short names such as zit or ups stand for a family or a task.">
       <select id="lib-family"></select><select id="lib-task"></select><select id="lib-domain"></select><select id="lib-kind"><option value="">JSON and images</option><option value="json">JSON only</option><option value="image">images only</option></select>
       <label id="lib-changes-l" title="Hide the files that Move / Import would leave as they are. With rename files ticked, a new name counts as a change"><input type="checkbox" id="lib-changes"> only with changes</label>
       <span id="lib-active"></span>
@@ -470,7 +487,7 @@ header .spacer { flex: 1; }
     <div class="grp" id="lib-arrange"><span class="gl">Arrange</span>
       <button id="lib-selmove" title="Visible workflows that have something in the New place column">Select with changes</button><button id="lib-selvis">Select visible</button><button id="lib-selnone">Clear</button>
       <span class="sep"></span>
-      <label title="Rename to task_variant[_version]_L1-5.json; unticked files keep their name"><input type="checkbox" id="lib-rename" checked> rename files</label>
+      <label title="Rename to task_words[_version]_L1-5.json, from the author's name, else from what sets the workflow apart; unticked files keep their name"><input type="checkbox" id="lib-rename" checked> rename files</label>
       <label id="lib-remove-l" title="The imported JSON files go to the trash (Undo brings them back). Images always stay."><input type="checkbox" id="lib-remove" checked> remove imported JSON from the folder</label>
       <button class="primary" id="lib-move" disabled>Move selected…</button>
       <button id="lib-delete" class="danger" disabled title="Move the selected files to the trash folder of this tool; Undo brings them back">Delete selected…</button>
@@ -484,7 +501,7 @@ header .spacer { flex: 1; }
       <span class="muted">for files the rules cannot place; empty = automatic again</span>
     </div>
     <div class="tablewrap">
-      <table id="lib-table"><thead><tr><th></th><th data-lk="name">Workflow</th><th data-lk="dir">Folder</th><th data-lk="status">State</th><th data-lk="target">New place</th><th data-lk="mtime">Modified</th><th data-lk="task">Task</th><th data-lk="complexity" title="Complexity 1-5">L</th><th data-lk="num_nodes">Nodes</th><th style="width:100%">Models</th></tr></thead><tbody id="lib-rows"></tbody></table>
+      <table id="lib-table"><thead><tr><th></th><th data-lk="name">Workflow</th><th data-lk="dir">Folder</th><th data-lk="status">State</th><th data-lk="target">New place</th><th data-lk="mtime">Modified</th><th data-lk="task">Task</th><th data-lk="complexity" title="Complexity 1-5">L</th><th data-lk="num_nodes">Nodes</th><th data-lk="about" title="LoRAs, subgraphs, kinds of nodes, main model, loaded images">About</th><th style="width:100%">Models</th></tr></thead><tbody id="lib-rows"></tbody></table>
       <div id="lib-other"></div>
     </div>
   </div>
@@ -558,6 +575,12 @@ header .spacer { flex: 1; }
   <pre id="log"></pre>
 </div>
 <div id="wherepop" popover></div>
+<dialog id="graphdlg">
+  <form method="dialog">
+    <div class="grp" style="padding:6px 16px"><b id="graphtitle"></b><button type="button" id="graphback" onclick="graphShow()">Back to the whole workflow</button><span id="graphsub"></span><span class="muted">wheel zooms, drag pans, a dashed node opens its subgraph</span><span class="sep"></span><button>Close</button></div>
+    <div id="graphbody"></div>
+  </form>
+</dialog>
 <dialog id="diffdlg">
   <form method="dialog">
     <div style="padding:10px 16px;border-bottom:1px solid var(--line)"><b>Compare workflows</b> <span class="muted">nodes, values and links; layout is ignored</span></div>
@@ -1935,12 +1958,14 @@ try { if (localStorage.getItem("wsub") === "library") document.querySelector('bu
 let libHistory = null;
 const LSTATES = ["move", "new", "review", "ok", "have", "protected", "error"];
 const LLABEL = {move: "misplaced", new: "new", review: "needs review", ok: "in place", have: "already have", protected: "protected", error: "not readable"};
-const L_LIMIT = 1000;  // table rows drawn at once; filters narrow the rest
+const L_LIMIT = 1000, C_LIMIT = 300;  // table rows / cards drawn at once; filters narrow the rest
+const libListed = () => ["table", "cards"].includes($("lib-view").value);  // the views that list the workflows themselves
 const libScans = {};  // the last result per source
 const libSource = () => $("lib-source").value;
 let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
 const libFilter = {folder: "", model: "", pack: "", level: "", period: "", copies: ""};
 const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
+const libAbout = r => [...r.features, ...(r.rare || []), ...(r.images ? [`${r.images} image${r.images > 1 ? "s" : ""}`] : [])].join(" · ");
 const libAbs = rel => lib.root.replace(/[\\/]+$/, "") + "\\" + rel.replaceAll("/", "\\");
 const day = s => s ? new Date(s * 1000).toLocaleDateString("sv") : "";
 const inPeriod = (r, period) => { const [from, to] = period.split("…"), d = day(r.mtime); return d >= from && d <= to; };  // "2026-11-01…2026-11-30"
@@ -1952,7 +1977,7 @@ const mainModels = r => r.models.filter(m => m.kind === "diffusion");
 function libQuery(text) {
   const words = text.toLowerCase().split(/\s+/).filter(w => w && w !== "-").map(w => w[0] === "-" ? [w.slice(1), false] : [w, true]);
   return r => {
-    const all = [r.path, r.task, r.domain, ...r.families, ...r.models.map(m => m.file), ...r.packs].join("\n").toLowerCase();
+    const all = [r.path, r.original, libAbout(r), r.task, r.domain, ...r.families, ...r.models.map(m => m.file), ...r.packs].join("\n").toLowerCase();
     return words.every(([w, wanted]) => (lib.aliases[w] ? r.task === lib.aliases[w] || r.families.includes(lib.aliases[w]) : all.includes(w)) === wanted);
   };
 }
@@ -1960,14 +1985,14 @@ function libQuery(text) {
 function libVisible() {
   const found = libQuery($("lib-search").value), fam = $("lib-family").value, task = $("lib-task").value, domain = $("lib-domain").value;
   const kind = $("lib-kind").value;
-  const changes = $("lib-changes").checked && $("lib-view").value === "table";
+  const changes = $("lib-changes").checked && libListed();
   const rows = lib.rows.filter(r => libActive.has(r.status) && (!changes || libTarget(r)) && (!kind || r.image === (kind === "image"))
     && (!libFilter.folder || (libFilter.folder === "/" ? !r.dir : r.path.startsWith(libFilter.folder + "/"))) && (!libFilter.model || r.models.some(m => modelKey(m.file) === libFilter.model))
     && (!libFilter.pack || r.packs.includes(libFilter.pack)) && (!fam || (fam === "?" ? !r.families.length && !r.error : r.families.includes(fam)))
     && (!task || r.task === task) && (!domain || r.domain === domain)
     && (!libFilter.level || String(r.complexity) === libFilter.level) && (!libFilter.period || inPeriod(r, libFilter.period)) && (!libFilter.copies || !r.alias)
     && found(r));
-  const key = r => libSort === "status" ? LSTATES.indexOf(r.status) : libSort === "target" ? libTarget(r) : r[libSort];
+  const key = r => libSort === "status" ? LSTATES.indexOf(r.status) : libSort === "target" ? libTarget(r) : libSort === "about" ? libAbout(r) : r[libSort];
   return rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * libDir || a.path.localeCompare(b.path));
 }
 
@@ -2027,12 +2052,12 @@ function libSetModel(file) { libFilter.model = modelKey(file); $("lib-view").val
 function libRender() {
   if (!lib) return;
   const rows = libVisible(), view = $("lib-view").value;
-  $("lib-count").textContent = `${rows.length} of ${lib.rows.length}` + (view === "table" && rows.length > L_LIMIT ? `, first ${L_LIMIT} shown` : "");
+  $("lib-count").textContent = `${rows.length} of ${lib.rows.length}` + (libListed() && rows.length > (view === "table" ? L_LIMIT : C_LIMIT) ? `, first ${view === "table" ? L_LIMIT : C_LIMIT} shown` : "");
   $("lib-active").innerHTML = ["model", "pack", "level", "period", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
   $("lib-active").querySelectorAll("[data-clear]").forEach(c => c.onclick = () => { libFilter[c.dataset.clear] = ""; libRender(); });
   $("lib-table").hidden = view !== "table"; $("lib-other").hidden = view === "table";
-  $("lib-selmove").hidden = $("lib-changes-l").hidden = view !== "table";
-  $("lib-selvis").hidden = view !== "table" && view !== "trash";
+  $("lib-selmove").hidden = $("lib-changes-l").hidden = !libListed();
+  $("lib-selvis").hidden = !libListed() && view !== "trash";
   $("lib-setrow").hidden = view === "trash" || view === "dups";
   $("lib-move").hidden = view === "dups";
   $("lib-rename").parentElement.hidden = view === "dups" || view === "trash";
@@ -2041,13 +2066,14 @@ function libRender() {
   if (view === "stats") libStats(rows);
   else if (view === "dups") libDups(rows);
   else if (view === "trash") libTrash();
+  else if (view === "cards") libCards(rows.slice(0, C_LIMIT));
   else {
     markSort("#lib-table th[data-lk]", "lk", libSort, libDir);
     $("lib-rows").innerHTML = rows.slice(0, L_LIMIT).map(r => `<tr data-p="${esc(r.path)}" class="${libPicked === r.path ? "sel" : ""}"><td>${libBox(r)}</td>
       <td class="mono name" title="${esc(r.path)}">${r.image ? '<span class="tag" title="a workflow stored in an image">image</span>' : ""}${esc(r.name)}</td><td class="mono muted path" title="${esc(r.dir)}">${esc(r.dir)}</td>
       <td><span class="badge s-${r.status}" title="${esc(r.error)}">${LLABEL[r.status]}</span></td>
       ${libPlace(r)}<td class="muted">${day(r.mtime)}</td>
-      <td>${esc(r.task)}</td><td>${r.complexity || ""}</td><td>${r.num_nodes || ""}</td><td class="tags">${libTags(r)}</td></tr>`).join("");
+      <td>${esc(r.task)}</td><td>${r.complexity || ""}</td><td>${r.num_nodes || ""}</td><td class="path" title="${esc(libAbout(r))}">${esc(libAbout(r))}</td><td class="tags">${libTags(r)}</td></tr>`).join("");
     $("lib-rows").querySelectorAll("tr").forEach(tr => {
       tr.onclick = () => libPick(tr.dataset.p);
     });
@@ -2628,9 +2654,11 @@ function libPlaceForm(r, row) {
       <select id="lib-ptask"><option value="">task: automatic</option>${lib.tasks.map(t => `<option ${t === r.task ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" id="lib-pset">Apply</button></div>`
     + (target ? `<p>new place: <span class="mono" style="overflow-wrap:anywhere">${esc(target)}</span></p><p class="acts">${actButton("move", "move", importing ? "Import this one…" : "Move there…", "", "primary")}</p>` : "");
 }
+// inside the ComfyUI frame (comfy_extension): the page of ComfyUI that takes a chosen workflow, on this machine only
+const EMBED = [new URLSearchParams(location.search).get("embed")].find(o => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(o)) || "";
 async function libPick(path, trashed) {
   libPicked = path;
-  document.querySelectorAll("#lib-rows tr, #lib-other [data-tid]").forEach(x => x.classList.toggle("sel", (x.dataset.p || x.dataset.tid) === path));
+  document.querySelectorAll("#lib-rows tr, #lib-other .card, #lib-other [data-tid]").forEach(x => x.classList.toggle("sel", (x.dataset.p || x.dataset.tid) === path));
   const where = trashed ? {trash: path} : {path, source: libSource()};
   const box = $("lib-detail");
   box.innerHTML = '<span class="muted">Loading…</span>';
@@ -2643,8 +2671,10 @@ async function libPick(path, trashed) {
   const nodes = Object.entries(r.node_types).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   box.innerHTML = `<b style="overflow-wrap:anywhere">${esc(r.name)}</b><div class="muted mono" style="overflow-wrap:anywhere">${esc(trashed ? path : libAbs(path))}</div>`
     + (trashed ? `<div class="muted" style="overflow-wrap:anywhere">deleted from <span class="mono">${esc(trashed.root + "\\" + trashed.path.replaceAll("/", "\\"))}</span></div>` : "")
-    + `<p class="acts">${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
-    + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes</p>`)
+    + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "Opens as a new tab; saving there does not change this file", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
+    + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes<br>${esc(libAbout(row || r))}</p>`
+      + (row?.original && row.original !== r.name ? `<p class="muted">was: <span class="mono">${esc(row.original)}</span></p>` : "")
+      + '<div id="lib-graph" class="preview" title="Click to enlarge"></div>')
     + (r.twin ? `<h4>Same workflow</h4><div class="mono" style="overflow-wrap:anywhere">${esc(r.twin.full)}</div><div class="muted">${day(r.twin.mtime)} · ${r.twin.num_nodes} nodes · ${(r.twin.size / 1024).toFixed(0)} KB<br>${r.twin.same_file ? "The files are identical byte for byte." : "Same nodes, values and links; layout, notes, colors or the file format differ."}</div><p class="acts">${actButton("twin-edit", "edit", "Open it")}${actButton("twin-reveal", "folder", "Show it in Explorer")}</p>` : "")
     + (r.locked ? '<p class="muted">Protected folder: listed only.</p>' : row && !r.error && !r.twin ? libPlaceForm(r, row) : "")
     + (r.models.length || packs.length ? WHERE_HINT : "")
@@ -2652,6 +2682,11 @@ async function libPick(path, trashed) {
     + (packs.length ? `<h4>Custom node packs</h4>${packs.map(x => `<div class="mrow">${lib.packs[x] ? packIcon(x) : ""}<span>${esc(x)}</span></div>`).join("")}` : "")
     + (nodes.length ? `<h4>Nodes</h4>${nodes.map(([t, n]) => `<div class="mono">${n > 1 ? n + "× " : ""}${esc(t)}</div>`).join("")}` : "");
   box.querySelectorAll("[data-model]").forEach(a => a.onclick = () => libSetModel(a.dataset.model));
+  const preview = $("lib-graph");
+  if (preview) {
+    previewDraw(preview, row || r, path, where);
+    preview.onclick = () => preview.large?.();
+  }
   if ($("lib-pfam")) $("lib-pset").onclick = () => libTag([path], $("lib-pfam").value, $("lib-ptask").value, () => libPick(path));
   box.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     const act = b.dataset.act;
@@ -2660,11 +2695,162 @@ async function libPick(path, trashed) {
     if (act === "restore") return trashRestore([path]);
     if (act === "purge") return trashPurge([path]);
     try {
-      if (act === "copy") { await navigator.clipboard.writeText(trashed ? path : libAbs(path)); b.lastChild.textContent = "Copied"; }
+      if (act === "load") parent.postMessage({type: "comfyui-utils-load", name: baseName(path).replace(/\.\w+$/, ""), workflow: (await api("/api/library_graph", where)).workflow}, EMBED);
+      else if (act === "copy") { await navigator.clipboard.writeText(trashed ? path : libAbs(path)); b.lastChild.textContent = "Copied"; }
       else if (act.startsWith("twin-")) await api("/api/library_" + act.slice(5), {...where, twin: true});
       else await api("/api/library_" + act, where);
     } catch (e) { alert(e.message); }
   });
+}
+
+// the saved layout drawn as a schematic: groups, node boxes and wires of one (sub)graph
+let graphData;
+function graphSvg(data, graph) {
+  const subs = new Map((data.definitions?.subgraphs || []).map(s => [s.id, s]));
+  const at = v => [Number(v?.[0]) || 0, Number(v?.[1]) || 0];
+  const boxes = new Map(graph.nodes.map(n => {
+    const [x, y] = at(n.pos), [w, h] = at(n.size), folded = n.flags?.collapsed;
+    return [n.id, {n, x, y: y - 30, w: folded ? 140 : w || 200, h: folded ? 30 : (h || 60) + 30}];
+  }));
+  for (const [id, io] of [[-10, graph.inputNode], [-20, graph.outputNode]]) if (io?.bounding) {
+    const [x, y, w, h] = io.bounding;
+    boxes.set(id, {n: {type: id === -10 ? "inputs" : "outputs"}, x, y, w, h});
+  }
+  const all = [...boxes.values(), ...(graph.groups || []).filter(g => g.bounding).map(g => ({x: g.bounding[0], y: g.bounding[1], w: g.bounding[2], h: g.bounding[3]}))];
+  const left = Math.min(...all.map(b => b.x)) - 20, top = Math.min(...all.map(b => b.y)) - 50;
+  const width = Math.max(...all.map(b => b.x + b.w)) + 20 - left, height = Math.max(...all.map(b => b.y + b.h)) + 20 - top;
+  const label = (x, y, w, text, size) => `<text x="${x + 8}" y="${y + size}" font-size="${size}">${esc(String(text).slice(0, Math.max(3, w / size * 1.9)))}</text>`;
+  const groups = (graph.groups || []).filter(g => g.bounding).map(g => { const [x, y, w, h] = g.bounding; return `<rect class="ggroup" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${esc(g.color || "#888")}"/>`; }).join("");
+  const titles = (graph.groups || []).filter(g => g.bounding).map(g => {
+    const [x, y, w] = g.bounding;
+    const head = Math.min(y + 34, ...[...boxes.values()].filter(b => b.x < x + w && b.x + b.w > x && b.y >= y && b.y < y + 34).map(b => b.y));
+    return label(x, head - 30, w, g.title || "", 24);
+  }).join("");
+  const wires = (graph.links || []).map(l => {
+    const [from, slot, to, into] = Array.isArray(l) ? l.slice(1, 5) : [l.origin_id, l.origin_slot, l.target_id, l.target_slot];
+    const a = boxes.get(from), b = boxes.get(to);
+    if (!a || !b) return "";
+    const x1 = a.x + a.w, y1 = a.y + Math.min(a.h, 40 + 20 * slot) - 2, x2 = b.x, y2 = b.y + Math.min(b.h, 40 + 20 * into) - 2, bend = Math.max(40, Math.abs(x2 - x1) / 2);
+    return `<path class="gwire" d="M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`;
+  }).join("");
+  const nodes = [...boxes.values()].map(({n, x, y, w, h}) => {
+    const sub = subs.get(n.type), title = n.title || sub?.name || n.type;
+    return `<g class="gnode${n.mode === 2 ? " off" : n.mode === 4 ? " bypassed" : ""}${sub ? " gsub" : ""}"${sub ? ` data-sub="${esc(sub.id)}"` : ""}><title>${esc(title)}${title === n.type || sub ? "" : "\n" + esc(n.type)}</title>`
+      + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" style="fill:${esc(n.bgcolor || "#353535")}"/><rect x="${x}" y="${y}" width="${w}" height="30" rx="8" style="fill:${esc(n.color || "#555")}"/>${label(x, y, w, title, 18)}</g>`;
+  }).join("");
+  return `<svg class="graph" viewBox="${left} ${top} ${width} ${height}">${groups}${wires}${nodes}${titles}</svg>`;
+}
+const previews = new WeakMap();  // row -> what was fetched for its preview; a scan makes new rows
+const previewMode = new Map();  // path -> the choice made on that one preview
+const modeOf = (path, image) => image ? previewMode.get(path) || $("lib-pics").value : "graph";
+function previewData(row, where, mode) {
+  const seen = previews.get(row) || {};
+  previews.set(row, seen);
+  return seen[mode] ||= api("/api/library_" + mode, where);
+}
+// the API format saves no positions: columns by how far a node is from the first ones
+function apiLayout(api) {
+  const nodes = Object.entries(api || {}).filter(([, n]) => n?.class_type), known = new Set(nodes.map(([id]) => id));
+  const wires = nodes.flatMap(([to, n]) => Object.values(n.inputs || {}).map((v, into) => Array.isArray(v) && known.has(String(v[0])) ? [0, String(v[0]), v[1], to, into] : null).filter(Boolean));
+  const depth = new Map(nodes.map(([id]) => [id, 0]));
+  for (let pass = 0, moved = true; moved && pass < nodes.length; pass++) {  // the limit ends a loop of wires
+    moved = false;
+    wires.forEach(([, from, , to]) => { if (depth.get(to) <= depth.get(from)) { depth.set(to, depth.get(from) + 1); moved = true; } });
+  }
+  const filled = [];
+  return {links: wires, nodes: nodes.map(([id, n]) => {
+    const column = depth.get(id), height = 20 + 20 * Object.keys(n.inputs || {}).length, y = filled[column] || 0;
+    filled[column] = y + height + 70;
+    return {id, type: n.class_type, title: n._meta?.title, pos: [column * 320, y], size: [240, height]};
+  })};
+}
+
+// draws the picture or the schematic of one workflow into `box`; returns how to show it large
+async function previewDraw(box, row, path, where) {
+  const mode = modeOf(path, row.image);
+  let found;
+  try { found = await previewData(row, where, mode); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  if (!box.isConnected || mode !== modeOf(path, row.image)) return;
+  const saved = found.workflow, data = Array.isArray(saved?.nodes) ? saved : apiLayout(saved);
+  if (mode === "graph" && !data.nodes.length) box.innerHTML = '<span class="muted">Nothing to draw</span>';
+  else box.innerHTML = mode === "picture" ? `<img src="${found.url}" alt="">` : graphSvg(data, data);
+  if (mode === "graph" && data !== saved && data.nodes.length) box.insertAdjacentHTML("beforeend", '<span class="pnote" title="The file saves no positions, the layout is made up here">API format</span>');
+  if (row.image) {
+    box.insertAdjacentHTML("beforeend", `<button type="button" class="pswap">${mode === "picture" ? "graph" : "picture"}</button>`);
+    box.lastChild.onclick = e => { e.stopPropagation(); previewMode.set(path, mode === "picture" ? "graph" : "picture"); previewDraw(box, row, path, where); };
+  }
+  box.large = box.querySelector("img, svg") ? () => {
+    $("graphtitle").textContent = baseName(path);
+    $("graphdlg").showModal();
+    if (mode === "graph") { graphData = data; return graphShow(); }
+    $("graphback").hidden = true;
+    $("graphsub").textContent = "";
+    $("graphbody").innerHTML = `<img src="${found.url}" alt="">`;
+  } : null;
+}
+
+let cardWatch;
+function libCards(rows) {
+  cardWatch?.disconnect();
+  $("lib-other").innerHTML = `<div class="cards">${rows.map(r => `<div class="card${libPicked === r.path ? " sel" : ""}" data-p="${esc(r.path)}" title="${esc(r.path)}\nDouble click: large preview">
+    <div class="preview"></div>
+    <div class="cname">${libBox(r)}<span class="mono">${esc(r.name)}</span></div>
+    <div class="muted">${r.status === "ok" ? "" : `<span class="badge s-${r.status}">${LLABEL[r.status]}</span> `}${esc(r.task)} · ${r.num_nodes} nodes</div>
+    <div class="cabout">${esc(libAbout(r))}</div></div>`).join("")}</div>`;
+  const byPath = new Map(rows.map(r => [r.path, r])), source = libSource();
+  // only what scrolls into sight is read and drawn
+  cardWatch = new IntersectionObserver(seen => seen.filter(s => s.isIntersecting).forEach(s => {
+    cardWatch.unobserve(s.target);
+    const path = s.target.parentElement.dataset.p;
+    previewDraw(s.target, byPath.get(path), path, {path, source});
+  }), {root: $("lib-other").parentElement, rootMargin: "300px"});
+  $("lib-other").querySelectorAll(".card").forEach(card => {
+    const box = card.firstElementChild;
+    cardWatch.observe(box);
+    card.onclick = () => libPick(card.dataset.p);
+    card.ondblclick = () => box.large?.();
+  });
+  libWireBoxes($("lib-other"));
+}
+
+// arrow keys walk the listed workflows; the details panel follows
+document.addEventListener("keydown", e => {
+  const across = {ArrowLeft: -1, ArrowRight: 1}[e.key], down = {ArrowUp: -1, ArrowDown: 1}[e.key];
+  if (!(across || down) || e.altKey || e.ctrlKey || e.metaKey || !$("lib-detail").offsetParent || !lib || !libListed()
+      || document.querySelector("dialog[open]") || e.target.matches("input:not([type=checkbox]), select, textarea")) return;
+  const cards = $("lib-view").value === "cards";
+  if (across && !cards) return;
+  const items = [...document.querySelectorAll(cards ? "#lib-other .card" : "#lib-rows tr")];
+  if (!items.length) return;
+  e.preventDefault();
+  const columns = cards ? items.filter(x => x.offsetTop === items[0].offsetTop).length : 1;
+  const at = items.findIndex(x => x.dataset.p === libPicked);
+  const next = items[at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (across || down * columns)))];
+  next.scrollIntoView({block: "nearest"});
+  if (next.dataset.p !== libPicked) libPick(next.dataset.p);
+});
+// the large view: wheel zooms, drag pans, a subgraph opens on click
+function graphShow(id) {
+  const sub = (graphData.definitions?.subgraphs || []).find(s => s.id === id);
+  $("graphback").hidden = !sub;
+  $("graphsub").textContent = sub?.name || "";
+  $("graphbody").innerHTML = graphSvg(graphData, sub || graphData);
+  const svg = $("graphbody").firstChild, view = svg.viewBox.baseVal;
+  const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  let from, moved;
+  svg.onwheel = e => {
+    e.preventDefault();
+    const p = point(e), k = e.deltaY > 0 ? 1.2 : 1 / 1.2;
+    view.x = p.x - (p.x - view.x) * k; view.y = p.y - (p.y - view.y) * k; view.width *= k; view.height *= k;
+  };
+  svg.onpointerdown = e => { from = point(e); moved = false; };
+  svg.onpointermove = e => {
+    if (!from || !e.buttons) return;
+    const p = point(e);
+    moved ||= Math.hypot(p.x - from.x, p.y - from.y) * svg.getScreenCTM().a > 3;
+    view.x += from.x - p.x; view.y += from.y - p.y;
+  };
+  svg.onclick = e => { const node = e.target.closest("[data-sub]"); if (node && !moved) graphShow(node.dataset.sub); };
 }
 
 const libPickedSet = () => ({dups: dupMarks, trash: trashSel})[$("lib-view").value] || libSel;
@@ -2681,12 +2867,13 @@ const libTicked = {table: () => libSel, dups: () => dupMarks, trash: () => trash
 libHistory = selHistory($("lib-selnone"), () => libTicked[$("lib-view").value] || libTicked.table,
   key => !!lib && lib.rows.some(r => r.path === key) || trashFiles.some(f => f.id === key), () => libRender());
 
-async function libScan() {
-  const source = libSource();
+// `running`: a scan of "My workflows" the server already has, such as the one ComfyUI starts
+async function libScan(running) {
+  const source = running ? "library" : libSource();
   const idle = () => { libJob = null; $("lib-scan").disabled = $("lib-source").disabled = false; $("lib-scan").textContent = "Scan"; };
   showLog(source === "import" ? "Scan: import folder" : "Scan: my workflows", "", "running");
   try {
-    const {job} = await api("/api/library_scan", {source});
+    const {job} = running ? {job: running} : await api("/api/library_scan", {source});
     $("lib-source").disabled = true;
     libJob = job; $("lib-scan").textContent = "Cancel scan";
     watch(job, j => {
@@ -2698,11 +2885,19 @@ async function libScan() {
     }, logAdd, "workflows");
   } catch (e) { idle(); logAdd(["Scan failed: " + e.message]); setStatus("failed"); }
 }
-if (autoScan("library")) libScan();
+api("/api/last_job?scope=library").then(last => { if (last.job) libScan(last.job); else if (EMBED || autoScan("library")) libScan(); }).catch(() => {});
 $("lib-scan").onclick = () => {
   if (!libJob) return libScan();
   $("lib-scan").disabled = true; $("lib-scan").textContent = "Cancelling…";
   api("/api/cancel", {job: libJob}).catch(e => logAdd([e.message]));
+};
+try { $("lib-pics").value = localStorage.getItem("lib-pics") || "picture"; } catch (e) {}
+$("lib-pics").onchange = () => {
+  try { localStorage.setItem("lib-pics", $("lib-pics").value); } catch (e) {}
+  previewMode.clear();
+  if (!lib) return;
+  libRender();
+  if (libPicked && libListed()) libPick(libPicked);
 };
 try { $("lib-rename").checked = localStorage.getItem("lib-rename") !== "0"; $("lib-changes").checked = localStorage.getItem("lib-changes") === "1"; } catch (e) {}
 ["lib-rename", "lib-changes"].forEach(id => $(id).onchange = () => { try { localStorage.setItem(id, $(id).checked ? "1" : "0"); } catch (e) {} if (lib) libRender(); });
@@ -2868,14 +3063,23 @@ addClear(document);
 let S = null;
 const afterAdd = key => { try { return localStorage.getItem("after-add-" + key) !== "0"; } catch (e) { return true; } };
 const PATH_FIELDS = [
-  ["comfyui_root", "ComfyUI folder", "The folder with main.py."],
+  ["comfyui_root", "ComfyUI folder", "The folder with main.py. The empty fields below that have a default follow it."],
   ["custom_nodes_path", "ComfyUI custom_nodes", "The folder ComfyUI loads nodes from. Empty = custom_nodes inside the ComfyUI folder."],
   ["custom_nodes_repo_path", "Node storage (optional)", "A separate folder holding your node clones; custom_nodes gets junctions (links) to them. Only the Links view needs it."],
   ["workflows_library_dir", "My workflows", "Your own workflows, as ComfyUI shows them (Workflows → Library)."],
-  ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
   ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources)."],
+  ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
+  ["workflows_favorites_dir", "Favorites git folder", "A git repository to keep your favorite workflows in sync. Saved now; the sync itself is not there yet."],
   ["wheel_dir", "Wheel folder", "Downloaded prebuilt wheels."],
 ];
+// what an empty field means; "" = the field is optional
+function pathDefault(key) {
+  if (key === "wheel_dir") return S.wheel_default;
+  const root = (S.paths.comfyui_root || "").trim().replace(/[\\/]+$/, "");
+  const inside = {custom_nodes_path: ["custom_nodes"], workflows_library_dir: ["user", "default", "workflows"], workflows_dir: ["user", "default", "workflows", "github"]}[key];
+  return root && inside ? [root, ...inside].join(root.includes("\\") ? "\\" : "/") : "";
+}
+const pathHint = key => key === "comfyui_root" ? "" : pathDefault(key) ? "default: " + pathDefault(key) : "optional";
 const help = text => `<span class="help" tabindex="0" data-help="${esc(text)}">?</span>`;
 
 $("settings").onclick = async () => {
@@ -2886,12 +3090,20 @@ $("setcancel").onclick = () => $("setdlg").close();
 
 function setRender() {
   const P = S.paths;
-  const pathRow = (key, label, hint) => `<div class="srow"><label class="sl">${esc(label)}${help(hint)}</label><input type="text" data-path="${key}" value="${esc(P[key])}" placeholder="${S.defaults[key] ? "default: " + esc(S.defaults[key]) : ""}"><span class="mark" data-mark="${key}"></span></div>`;
+  const pathRow = key => {
+    const [, label, hint] = PATH_FIELDS.find(f => f[0] === key);
+    return `<div class="srow"><label class="sl">${esc(label)}${help(hint)}</label><input type="text" data-path="${key}" value="${esc(P[key])}" placeholder="${esc(pathHint(key))}"><span class="mark" data-mark="${key}"></span></div>`;
+  };
   $("setbody").innerHTML = `
-    <h3>Folders</h3>
-    ${PATH_FIELDS.slice(0, 3).map(f => pathRow(...f)).join("")}
+    <h3>ComfyUI</h3>
+    ${["comfyui_root", "custom_nodes_path"].map(pathRow).join("")}
     <div class="srow" style="align-items:flex-start"><label class="sl" style="padding-top:5px">Extra custom_nodes${help("More custom_nodes folders to scan (optional). The main folder above is always included.")}</label><div style="flex:1">${P.custom_nodes_paths.map((x, i) => `<div class="srow"><input type="text" data-cn="${i}" value="${esc(x)}"><span class="mark" data-markcn="${i}"></span><button type="button" class="link" data-cn-del="${i}">remove</button></div>`).join("")}<button type="button" id="set-cn-add">+ add folder</button></div></div>
-    ${PATH_FIELDS.slice(3).map(f => pathRow(...f)).join("")}
+    ${pathRow("custom_nodes_repo_path")}
+    <div class="srow"><label class="sl">Workflow library in ComfyUI${help("Adds a Library button to the ComfyUI top bar: it opens this library over ComfyUI and loads the chosen workflow. A link in custom_nodes is created, nothing is copied. Restart ComfyUI afterwards. Save changed folders first.")}</label><button type="button" id="set-embed" disabled>Add to ComfyUI</button><span class="muted" id="set-embed-msg"></span></div>
+    <h3>Workflow folders</h3>
+    ${["workflows_library_dir", "workflows_dir", "workflows_import_dir", "workflows_favorites_dir"].map(pathRow).join("")}
+    <h3>Wheels</h3>
+    ${pathRow("wheel_dir")}
     <h3>Venvs</h3>
     <table><thead><tr><th style="width:26px"></th><th style="width:270px">Name</th><th>Folder</th><th style="width:240px">Comment</th><th style="width:110px">CUDA path</th><th style="width:58px"></th></tr></thead><tbody>
     ${S.venvs.map((v, i) => `<tr><td><input type="radio" name="setsel" data-sel="${i}" ${S.selected === v.name ? "checked" : ""} title="the venv the console tools and ComfyUI use"></td>
@@ -2919,12 +3131,30 @@ function setRender() {
     <div class="srow"><label><input type="checkbox" data-after="scan" ${afterAdd("scan") ? "checked" : ""}> refresh the Git list</label><label><input type="checkbox" data-after="audit" ${afterAdd("audit") ? "checked" : ""}> run the Pip audit</label></div>
     <h3>Updates</h3>
     <div class="srow"><label class="sl">Parallel git jobs${help("How many repositories the console updater pulls at once. Empty = automatic.")}</label><input type="text" id="set-jobs" size="4" style="flex:none;width:70px" value="${esc(S.updates.parallel_jobs)}" placeholder="auto"></div>`;
-  addClear($("setbody")); setWire(); launchRender(); setMarks();
+  addClear($("setbody")); setWire(); launchRender(); setMarks(); embedButton("");
+}
+
+async function embedButton(action) {
+  const button = $("set-embed"), msg = $("set-embed-msg");
+  button.disabled = true;
+  try {
+    const link = await api("/api/comfy_link", {action});
+    button.textContent = link.added ? "Remove from ComfyUI" : "Add to ComfyUI";
+    button.onclick = () => embedButton(link.added ? "remove" : "add");
+    msg.textContent = (action ? "Done, restart ComfyUI. " : "") + (link.added ? link.path : "");
+    button.disabled = false;
+  } catch (e) { msg.textContent = e.message; }
 }
 
 function setWire() {
   const b = $("setbody"), P = S.paths;
-  b.querySelectorAll("[data-path]").forEach(i => { i.oninput = () => P[i.dataset.path] = i.value; i.onblur = setMarks; });
+  b.querySelectorAll("[data-path]").forEach(i => {
+    i.oninput = () => {
+      P[i.dataset.path] = i.value;
+      if (i.dataset.path === "comfyui_root") b.querySelectorAll("[data-path]").forEach(x => x.placeholder = pathHint(x.dataset.path));
+    };
+    i.onblur = setMarks;
+  });
   b.querySelectorAll("[data-cn]").forEach(i => { i.oninput = () => P.custom_nodes_paths[+i.dataset.cn] = i.value; i.onblur = setMarks; });
   b.querySelectorAll("[data-cn-del]").forEach(x => x.onclick = () => { P.custom_nodes_paths.splice(+x.dataset.cnDel, 1); setRender(); });
   $("set-cn-add").onclick = () => { P.custom_nodes_paths.push(""); setRender(); };
@@ -3013,7 +3243,7 @@ async function wheelsTest() {
 
 async function setMarks() {
   const P = S.paths, items = [];
-  PATH_FIELDS.forEach(([k]) => items.push([`[data-mark="${k}"]`, P[k] || S.defaults[k] || ""]));
+  PATH_FIELDS.forEach(([k]) => items.push([`[data-mark="${k}"]`, P[k] || pathDefault(k)]));
   P.custom_nodes_paths.forEach((x, i) => items.push([`[data-markcn="${i}"]`, x]));
   S.venvs.forEach((v, i) => items.push([`[data-markv="${i}"]`, v.path]));
   try {
@@ -3127,6 +3357,10 @@ if (location.hash.length > 1) firstTab = location.hash.slice(1);  // e.g. http:/
 if (firstTab === "nodes") firstTab = "repos";  // the Nodes tab is now a view of Custom nodes
 if (!document.querySelector('nav button[data-tab="' + firstTab + '"]')) firstTab = "build";
 document.querySelector('nav button[data-tab="' + firstTab + '"]').click();
+if (EMBED) {
+  document.querySelector('nav button[data-tab="workflows"]').click();
+  document.querySelector('button[data-wsub="library"]').click();
+}
 init().catch(e => alert(e.message));
 </script>
 </body>

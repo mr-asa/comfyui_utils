@@ -53,6 +53,21 @@ What changed in the toolbox and why:
 ### Release notes
 
 <details open>
+<summary><b>2026-12-07</b></summary>
+
+- **See a workflow without opening it.** Its details show a drawing of the graph; click it for a large view with zoom, pan and subgraphs.
+- **About column.** LoRAs, subgraphs, kinds of nodes and the number of loaded images, also searchable.
+- **Library inside ComfyUI.** **Settings → Add to ComfyUI** puts a **Library** button into the ComfyUI top bar (the library is scanned when ComfyUI starts); **Load in ComfyUI** opens the chosen workflow there.
+- **Settings** folders are grouped (ComfyUI, workflows, wheels), empty fields show their defaults, and there is a new **Favorites git folder** for a coming sync.
+- **API format workflows** now have a preview (with a generated layout), and files holding `NaN` open again.
+- **Cards.** A new view that shows every workflow as a drawing; images show their picture or the graph (switch for all, or per card).
+- **Arrow keys** walk the list, and the details follow.
+- **Two digit numbers** for equal names (`_02`), so they sort in order.
+- **Names that say something.** Renaming now gives `task_words_L#`, from the author's file name (also the one it had before an earlier move), else from what sets the workflow apart in its folder.
+
+</details>
+
+<details>
 <summary><b>2026-12-04</b></summary>
 
 - **Better workflow search.** Type several words, such as `zit ups`; `-word` excludes.
