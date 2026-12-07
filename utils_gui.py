@@ -1226,8 +1226,14 @@ def library_post(action: str, body: dict) -> dict:
         if not twin:
             raise ValueError("no file with the same workflow")
         root, name = twin
-    if action in ("graph", "picture"):
-        return (library.graph if action == "graph" else library.picture)(root, name)
+    if action == "picture":
+        return library.picture(root, name)
+    if action == "graph":
+        result = library.graph(root, name)
+        file, shown = Path(root, name), resolve_comfyui_root(CONFIG_PATH) / "user" / "default" / "workflows"
+        if own and file.suffix.lower() == ".json" and file.is_relative_to(shown):
+            result["saved"] = file.relative_to(shown).as_posix()  # ComfyUI can open the file itself and save it back
+        return result
     if action in ("diff", "text"):
         return (library.diff if action == "diff" else library.text_diff)(root, str(body["first"]), str(body["second"]))
     if action in ("edit", "reveal"):

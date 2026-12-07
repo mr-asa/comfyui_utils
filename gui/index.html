@@ -2025,6 +2025,7 @@ let libSrc = "library";
 const libSource = () => libSrc;
 let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
 const libFilter = {folder: "", model: "", pack: "", level: "", period: "", copies: ""};
+try { [libSrc, libFilter.folder] = JSON.parse(localStorage.getItem("lib-place")) || [libSrc, ""]; } catch (e) {}  // the section and folder shown last
 const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
 const libAbout = r => [...r.features, ...(r.rare || []), ...(r.images ? [`${r.images} image${r.images > 1 ? "s" : ""}`] : [])].join(" · ");
 const libAbs = rel => lib.root.replace(/[\\/]+$/, "") + "\\" + rel.replaceAll("/", "\\");
@@ -2102,6 +2103,7 @@ function libTree() {
     if (x.dataset.s !== libSrc) return libOpen(x.dataset.s);
     libFilter.folder = x.dataset.d; libTree(); libRender();
   });
+  try { localStorage.setItem("lib-place", JSON.stringify([libSrc, libFilter.folder])); } catch (e) {}
 }
 
 const TAG_LIMIT = 6;  // base model chips per row; the rest are counted, the details panel lists all
@@ -2777,7 +2779,7 @@ async function libPick(path, trashed) {
     if (act === "restore") return trashRestore([path]);
     if (act === "purge") return trashPurge([path]);
     try {
-      if (act === "load") parent.postMessage({type: "comfyui-utils-load", name: baseName(path).replace(/\.\w+$/, ""), workflow: (await api("/api/library_graph", where)).workflow}, EMBED);
+      if (act === "load") parent.postMessage({type: "comfyui-utils-load", name: baseName(path).replace(/\.\w+$/, ""), ...await api("/api/library_graph", where)}, EMBED);
       else if (act === "copy") { await navigator.clipboard.writeText(trashed ? path : libAbs(path)); b.lastChild.textContent = "Copied"; }
       else if (act.startsWith("twin-")) await api("/api/library_" + act.slice(5), {...where, twin: true});
       else await api("/api/library_" + act, where);
@@ -2962,11 +2964,12 @@ async function libScan(running) {
       if (j.status !== "done") { logAdd([j.status === "cancelled" ? "Scan cancelled." : "Scan failed: " + j.error]); setStatus(j.status === "cancelled" ? "cancelled" : "failed"); return; }
       lib = libScans[source] = j.result; libSel.clear(); dupMarks.clear(); setStatus("done");
       $("lib-root").textContent = lib.root;
+      if (!["", "/"].includes(libFilter.folder) && !lib.rows.some(r => r.path.startsWith(libFilter.folder + "/"))) libFilter.folder = "";  // gone since
       libOptions(); libTree(); libRender();
     }, logAdd, "workflows");
   } catch (e) { idle(); logAdd(["Scan failed: " + e.message]); setStatus("failed"); }
 }
-api("/api/last_job?scope=library").then(last => { if (last.job) libScan(last.job); else if (EMBED || autoScan("library")) libScan(); }).catch(() => {});
+api("/api/last_job?scope=library").then(last => { if (last.job && libSrc === "library") libScan(last.job); else if (EMBED || autoScan("library")) libScan(); }).catch(() => {});
 $("lib-scan").onclick = () => {
   if (!libJob) return libScan();
   $("lib-scan").disabled = true; $("lib-scan").textContent = "Cancelling…";

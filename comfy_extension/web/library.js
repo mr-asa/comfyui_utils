@@ -56,10 +56,17 @@ window.addEventListener("message", async (e) => {
         frame.removeAttribute("src");
     }
     if (e.data?.type !== "comfyui-utils-load") return;
-    const { workflow, name } = e.data;
+    const { workflow, name, saved } = e.data;
     overlay.style.display = "none";
-    if (Array.isArray(workflow.nodes)) await app.loadGraphData(workflow, true, true, name);
-    else app.loadApiJson(workflow, name);
+    if (!Array.isArray(workflow.nodes)) return app.loadApiJson(workflow, name);
+    let file;
+    if (saved) {  // given only a name, ComfyUI makes a new unsaved workflow in the root folder
+        const store = app.extensionManager.workflow;
+        await store.syncWorkflows();
+        file = store.getWorkflowByPath(`workflows/${saved}`);
+        await file?.load();
+    }
+    await app.loadGraphData(file ? file.activeState : workflow, true, true, file ?? name);
 });
 
 const style = document.createElement("style");
