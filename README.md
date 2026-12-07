@@ -22,6 +22,8 @@ Needs: Python with `requests`, `packaging`, `Pillow` and `PyYAML` (any ComfyUI v
 
 <p align="center"><img src="docs/screenshot_install_preview.png" alt="Install preview" width="900"><br>*Install preview: every package an update would change, including dependencies, with a choice of what to keep untouched.*</p>
 
+<p align="center"><img src="docs/workflows.webp" alt="Workflow library" width="900"><br>*Workflow library inside ComfyUI: downloaded repositories, import folder and your own workflows, with cards, graph previews and the models each one needs.*</p>
+
 ## Tabs (in the order you work)
 
 | Tab | What it is for |
@@ -61,6 +63,7 @@ What changed in the toolbox and why:
 - **Settings** folders are grouped (ComfyUI, workflows, wheels), empty fields show their defaults.
 - **3D and audio models** are recognized: Trellis, Pixal3D, TripoSplat, MoGe, SAM 3D, Stable Audio, YuE, MMAudio, common TTS engines and cloud 3D / audio services.
 - **The Library button answers at once:** the window opens with a spinner while the server starts.
+- **Active filters are highlighted** in amber, and **reset filters** removes them all at once.
 - **Long dropdowns have a filter:** open one and type.
 - **GitHub, Import folder, My workflows** are now separate sections of the Library tree. Downloaded workflows are listed apart, wherever that folder lies, and can be copied into your collection; only names starting with `_` protect your own files.
 - **API format workflows** now have a preview (with a generated layout), and files holding `NaN` open again.

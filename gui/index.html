@@ -47,7 +47,8 @@ label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted)
 #resultpanel > .toolbar { flex: none; border-bottom: 1px solid var(--line); }
 .chip { padding: 0 8px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; cursor: pointer; color: var(--muted); user-select: none; }
 .chip.on { border-color: var(--accent); color: var(--text); }
-#lib-active .chip { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 28%, transparent); }  /* filters added by a click: they must be seen to be removed */
+#lib-active .chip, #sub-wlibrary .changed { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 28%, var(--panel)); }  /* what narrows the list must be seen to be removed */
+#lib-changes-l.changed { border: 1px solid var(--warn); border-radius: 5px; padding: 0 6px; }
 .tablewrap { flex: 1; min-height: 0; overflow: auto; }
 table { border-collapse: separate; border-spacing: 0; }  /* every cell owns its line, so a sticky header keeps it */
 #tab-audit table { width: 100%; }  /* the Issue column uses the free width */
@@ -2115,11 +2116,25 @@ function libTags(r) {
 
 function libSetModel(file) { libFilter.model = modelKey(file); $("lib-view").value = "table"; libRender(); }
 
+const LFIELDS = ["lib-search", "lib-family", "lib-task", "lib-domain", "lib-kind"];
+function libReset() {
+  LFIELDS.forEach(id => $(id).value = "");
+  Object.assign(libFilter, {model: "", pack: "", level: "", period: "", copies: ""});
+  libActive = new Set(LSTATES);
+  if ($("lib-changes").checked) $("lib-changes").click();  // remembers the choice and draws the list
+  libOptions(); libRender();
+}
+
 function libRender() {
   if (!lib) return;
   const rows = libVisible(), view = $("lib-view").value;
   $("lib-count").textContent = `${rows.length} of ${lib.rows.length}` + (libListed() && rows.length > (view === "table" ? L_LIMIT : C_LIMIT) ? `, first ${view === "table" ? L_LIMIT : C_LIMIT} shown` : "");
-  $("lib-active").innerHTML = ["model", "pack", "level", "period", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
+  const set = LFIELDS.filter(id => $(id).value), changes = $("lib-changes").checked && libListed();
+  LFIELDS.forEach(id => $(id).classList.toggle("changed", set.includes(id)));
+  $("lib-changes-l").classList.toggle("changed", changes);
+  const narrowed = set.length || changes || LSTATES.some(s => !libActive.has(s)) || Object.entries(libFilter).some(([k, v]) => v && k !== "folder");
+  $("lib-active").innerHTML = (narrowed ? '<span class="chip on" id="lib-reset" title="Remove every filter; the folder stays">reset filters ×</span> ' : "") + ["model", "pack", "level", "period", "copies"].filter(k => libFilter[k]).map(k => `<span class="chip on" data-clear="${k}" title="Remove this filter">${k}: ${esc(baseName(libFilter[k]))} ×</span>`).join(" ");
+  if (narrowed) $("lib-reset").onclick = libReset;
   $("lib-active").querySelectorAll("[data-clear]").forEach(c => c.onclick = () => { libFilter[c.dataset.clear] = ""; libRender(); });
   $("lib-table").hidden = view !== "table"; $("lib-other").hidden = view === "table";
   $("lib-selmove").hidden = $("lib-changes-l").hidden = !libListed();
