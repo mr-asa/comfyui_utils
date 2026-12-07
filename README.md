@@ -60,6 +60,8 @@ What changed in the toolbox and why:
 - **Library inside ComfyUI.** **Settings → Add to ComfyUI** puts a **Library** button into the ComfyUI top bar (the library is scanned when ComfyUI starts); **Load in ComfyUI** opens the chosen workflow there.
 - **Settings** folders are grouped (ComfyUI, workflows, wheels), empty fields show their defaults.
 - **3D and audio models** are recognized: Trellis, Pixal3D, TripoSplat, MoGe, SAM 3D, Stable Audio, YuE, MMAudio, common TTS engines and cloud 3D / audio services.
+- **The Library button answers at once:** the window opens with a spinner while the server starts.
+- **Long dropdowns have a filter:** open one and type.
 - **GitHub, Import folder, My workflows** are now separate sections of the Library tree. Downloaded workflows are listed apart, wherever that folder lies, and can be copied into your collection; only names starting with `_` protect your own files.
 - **API format workflows** now have a preview (with a generated layout), and files holding `NaN` open again.
 - **Cards.** A new view that shows every workflow as a drawing; images show their picture or the graph (switch for all, or per card).
