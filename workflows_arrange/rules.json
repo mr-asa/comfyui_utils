@@ -130,7 +130,9 @@
         ["loops", "Loop|Iterator|Junction|For ?Each"],
         ["llm", "LLM|Ollama|llava|GPT|(?<![a-z])VLM"],
         ["text", "Wildcard|Load Text File|Text (Random|Dictionary|Find)"],
-        ["filters", "Blur|Sharpen|Filter|Color ?Transfer|Gradient Map|Blending"]
+        ["video", "Video|Frames?|Stitch|Concat|Reverse"],
+        ["filters", "Blur|Sharpen|Filter|Color ?Transfer|Gradient Map|Blending"],
+        ["misc", ""]
     ],
     "upscale_nodes": "UltimateSDUpscale|SeedVR2|SUPIR|ImageUpscaleWithModel|LatentUpscale|TiledUpscale|Upscaler|Upscale ?Image",
     "empty_latent_nodes": "Empty.*Latent",

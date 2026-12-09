@@ -429,13 +429,16 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
         task = detect_task(types, models, domain, name, sampled)
         if task != UNKNOWN:
             break
-    if task == UNKNOWN and not any(m["kind"] == "diffusion" for m in models):
+    no_base = not any(m["kind"] == "diffusion" for m in models)
+    if task == UNKNOWN and no_base:
         task = detect_technique(nodes, name)
     if pick.get("task"):
         task = pick["task"]
         domain = "video" if task in ("t2v", "i2v", "v2v") else task if task in ("audio", "3d") else "image" if task in ("t2i", "i2i") else domain
-    if task in TECHNIQUES and not families:
+    if no_base and not families:
         families, used, source = [RULES["technique_dir"]], [RULES["technique_dir"]], "technique"
+        if task in ("t2v", "i2v", "v2v"):  # no model: the video is only handled, not made
+            task = "video"
     row["picked"] = bool(pick.get("family") or pick.get("task"))
     aside = f'{RULES["note_nodes"]}|{RULES["pass_nodes"]}'
     working = [n for n in nodes if not _search(aside, n["type"])]  # two copies often differ in their notes and reroutes only

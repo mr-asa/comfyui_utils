@@ -372,9 +372,9 @@ header .spacer { flex: 1; }
       <span class="muted" id="r-selinfo"></span>
     </div>
     <div class="grp"><span class="gl">Remove</span>
-      <label>mode <select id="r-rmmode"></select></label>
       <label title="Delete even if the repository has local changes or unpushed commits"><input type="checkbox" id="r-rmforce"> even with local changes</label>
-      <button class="danger" id="r-remove" disabled>Remove selected…</button>
+      <button class="danger" id="r-unlink" disabled title="Remove the junction from custom_nodes; the repository folder stays">Unlink selected…</button>
+      <button class="danger" id="r-remove" disabled title="Delete the repository folder and its junction for good">Delete selected…</button>
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th></th><th data-rk="name">Repository</th><th>Tags</th><th data-rk="branch">Branch</th><th data-rk="state">State</th><th>Behind / ahead</th><th>Local changes</th><th data-rk="last_date">Last commit</th></tr></thead>
@@ -402,6 +402,7 @@ header .spacer { flex: 1; }
       <span class="sep"></span>
       <button id="n-junk" class="danger" title="Junctions whose target folder is gone">Remove junk links</button>
       <button id="n-move" title="Move real folders from custom_nodes into the repo and link them back">Move direct → repo</button>
+      <button id="n-delete" class="danger" title="Delete the folders of the selected nodes (and their junctions) for good">Delete…</button>
       <span class="muted" id="n-selinfo"></span>
       <span class="muted">Restart ComfyUI for link changes to take effect.</span>
     </div>
@@ -540,9 +541,8 @@ header .spacer { flex: 1; }
       <span class="muted" id="w-selinfo"></span>
     </div>
     <div class="grp"><span class="gl">Remove</span>
-      <label>mode <select id="w-rmmode"></select></label>
       <label title="Delete even if the repository has local changes or unpushed commits"><input type="checkbox" id="w-rmforce"> even with local changes</label>
-      <button class="danger" id="w-remove" disabled>Remove selected…</button>
+      <button class="danger" id="w-remove" disabled>Delete selected…</button>
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th></th><th data-rk="name">Workflow source</th><th data-rk="branch">Branch</th><th data-rk="state">State</th><th>Behind / ahead</th><th>Local changes</th><th data-rk="last_date">Last commit</th></tr></thead>
@@ -1537,7 +1537,6 @@ function setRepoOptions() {
   $(p + "-local").innerHTML = o.local.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   $(p + "-conflict").innerHTML = o.conflict.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   $(p + "-conflict-label").textContent = o.conflictLabel;
-  $(p + "-rmmode").innerHTML = (kind === "nodes" ? [["unlink", "unlink (keep the repo folder)"], ["delete", "delete the folder for good"]] : [["delete", "delete the folder for good"]]).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
 }
 setRepoOptions();
 try { $(p + "-ask").checked = localStorage.getItem(p + "-ask") !== "0"; } catch (e) {}
@@ -1636,7 +1635,7 @@ function rRender() {
   $(p + "-rows").querySelectorAll("button[data-tag]").forEach(b => b.onclick = e => { e.stopPropagation(); $(p + "-tag").value = b.dataset.tag; rRender(); });
   rUpdateSel();
 }
-function rUpdateSel() { $(p + "-selinfo").textContent = rSel.size ? `${rSel.size} selected` : ""; $(p + "-update").disabled = !rSel.size || $(p + "-update").dataset.busy === "1"; $(p + "-remove").disabled = !rSel.size; }
+function rUpdateSel() { $(p + "-selinfo").textContent = rSel.size ? `${rSel.size} selected` : ""; $(p + "-update").disabled = !rSel.size || $(p + "-update").dataset.busy === "1"; $(p + "-remove").disabled = !rSel.size; if ($(p + "-unlink")) $(p + "-unlink").disabled = !rSel.size; }
 
 async function rPick(path) {
   rPicked = path; const seq = ++rDetailSeq, r = repos.find(x => x.path === path);
@@ -1744,8 +1743,8 @@ if ($(p + "-addbtn")) $(p + "-addbtn").onclick = async () => {
     }, logAdd);
   } catch (e) { logAdd([e.message]); setStatus("failed"); }
 };
-$(p + "-remove").onclick = async (confirmed) => {
-  const paths = [...rSel], mode = $(p + "-rmmode").value, force = $(p + "-rmforce").checked;
+async function removeSelected(mode, confirmed) {
+  const paths = [...rSel], force = $(p + "-rmforce").checked;
   const names = paths.map(x => repos.find(r => r.path === x).name);
   const verb = mode === "unlink" ? "Remove the junctions of" : "PERMANENTLY DELETE the folders of";
   if (confirmed !== true && !confirm(`${verb} ${paths.length} item(s)?\n\n${names.slice(0, 12).join("\n")}${names.length > 12 ? "\n…" : ""}\n\n`
@@ -1766,11 +1765,13 @@ $(p + "-remove").onclick = async (confirmed) => {
           + risky.slice(0, 8).map(x => `${x.name}: ${x.message}`).join("\n") + `\n\nDelete them anyway? This cannot be undone.`)) {
         $(p + "-rmforce").checked = true;
         rSel.clear(); risky.forEach(x => rSel.add(x.path)); rRender();
-        $(p + "-remove").onclick(true);
+        removeSelected("delete", true);
       }
     }, logAdd);
   } catch (e) { logAdd([e.message]); setStatus("failed"); }
-};
+}
+$(p + "-remove").onclick = () => removeSelected("delete");
+if ($(p + "-unlink")) $(p + "-unlink").onclick = () => removeSelected("unlink");
 if ($(p + "-addnodebtn")) $(p + "-addnodebtn").onclick = async () => {
   const urls = $(p + "-newurl").value.split(/[\s,]+/).filter(Boolean); if (!urls.length) return;
   showLog(urls.length > 1 ? `Add ${urls.length} custom nodes` : "Add custom node", urls.join("\n"), "running");
@@ -1882,6 +1883,26 @@ $("n-refresh").onclick = nLoad;
 $("n-link").onclick = () => needSel() && nUse({action: "link", names: nNames()}, "Link nodes");
 $("n-unlink").onclick = () => needSel() && confirm(`Remove the junctions of ${nSel.size} node(s)? The repo folders stay.`) && nUse({action: "unlink", names: nNames()}, "Unlink nodes");
 $("n-invert").onclick = () => needSel() && nUse({action: "invert", names: nNames()}, "Invert links");
+async function nDelete(force) {
+  const names = nNames();
+  showLog(`Delete: ${names.length} node(s)`, "", "running");
+  try {
+    const {job} = await api("/api/repo_delete", {names, mode: "delete", force});
+    watch(job, async j => {
+      if (j.status !== "done") { logAdd([j.error || "Failed."]); setStatus("failed"); return; }
+      const kept = j.result.results.filter(x => !x.ok), gone = j.result.results.filter(x => x.ok).map(x => x.name);
+      setStatus(kept.length ? "failed" : "done"); $("logsummary").textContent = `${gone.length} deleted` + (kept.length ? `, ${kept.length} kept` : "");
+      nHistory.used(gone); gitTab.used(gone);
+      await nLoad();
+      const risky = kept.filter(x => x.risk);
+      if (!force && risky.length && confirm(`${risky.length} folder(s) were kept because deleting them would lose work:\n\n`
+          + risky.slice(0, 8).map(x => `${x.name}: ${x.message}`).join("\n") + `\n\nDelete them anyway? This cannot be undone.`)) {
+        nSel = new Set(risky.map(x => x.name)); nRender(); nDelete(true);
+      }
+    }, logAdd);
+  } catch (e) { logAdd([e.message]); setStatus("failed"); }
+}
+$("n-delete").onclick = () => needSel() && confirm(`PERMANENTLY DELETE the folders of ${nSel.size} node(s)? Nodes with local changes or unpushed commits are kept.`) && nDelete(false);
 $("n-junk").onclick = () => confirm("Remove all junctions whose target folder is gone?") && nAct({action: "remove_junk", names: []}, "Remove junk links");
 $("n-move").onclick = () => needSel() && confirm(`Move ${nSel.size} real folder(s) from custom_nodes into the repo and link them back?`) && nUse({action: "move_direct", names: nNames()}, "Move direct nodes");
 $("n-papply").onclick = async () => {
@@ -2755,7 +2776,7 @@ async function libPick(path, trashed) {
   const nodes = Object.entries(r.node_types).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   box.innerHTML = `<b style="overflow-wrap:anywhere">${esc(r.name)}</b><div class="muted mono" style="overflow-wrap:anywhere">${esc(trashed ? path : libAbs(path))}</div>`
     + (trashed ? `<div class="muted" style="overflow-wrap:anywhere">deleted from <span class="mono">${esc(trashed.root + "\\" + trashed.path.replaceAll("/", "\\"))}</span></div>` : "")
-    + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "Opens as a new tab; saving there does not change this file", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked || libSource() === "github" ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
+    + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "My workflows: saving in ComfyUI overwrites this file; other sources open as a copy", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked || libSource() === "github" ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
     + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes<br>${esc(libAbout(row || r))}</p>`
       + (row?.original && row.original !== r.name ? `<p class="muted">was: <span class="mono">${esc(row.original)}</span></p>` : "")
       + '<div id="lib-graph" class="preview" title="Click to enlarge"></div>')

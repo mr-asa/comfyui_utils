@@ -97,7 +97,7 @@ What changed in the toolbox and why:
 - **Only with changes.** One tick hides the files that moving or importing would leave as they are; it is remembered.
 - **Quicker selecting.** In every list, tick one row, then Shift+click another to tick everything in between. Or drag a frame over the checkboxes with the mouse; with Alt it inverts them.
 - **Cloud API workflows** (Seedream, Gemini, GPT and others) are gathered in an `api` section.
-- **Techniques.** Examples that show a method (loops, text tricks, image filters, language models) rather than a model get their own `techniques` section. Put any workflow there by choosing the family `techniques`.
+- **Techniques.** Workflows that load no base model, such as loops, text tricks, video stitching, image filters or language models, get their own `techniques` section. Put any workflow there by choosing the family `techniques`.
 - **Fix the sorting yourself.** If a workflow's model family or task was not recognised, set it right in its details and import it from there. For "already have" you see which of your files it matches.
 - **Easier launch settings.** Choose in Settings what ComfyUI starts with: for all your environments or just for one.
 - **Clearer Settings.** Folders have understandable names and hints, and all found environments can be added at once.

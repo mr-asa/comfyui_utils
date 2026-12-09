@@ -515,13 +515,18 @@ def source_status(path: str, fetch: bool) -> dict:
     return repo_status(path, fetch)
 
 
+def node_folders(names: List[str]) -> List[str]:
+    """Where the nodes of the Links tab lie: in custom_nodes, else only in the repo."""
+    repo_dir, custom, _ = nodes_context()
+    return [p for n in names if os.path.basename(n) == n for p in [os.path.join(custom, n) if os.path.isdir(os.path.join(custom, n)) else os.path.join(repo_dir, n)] if os.path.isdir(p)]
+
+
 def repos_scan_job(job: dict, kind: str, fetch: bool, include_disabled: bool, names: Optional[List[str]] = None) -> dict:
     with CONFIG_LOCK:
         cfg, _ = config_schema.load_legacy_compat(CONFIG_PATH)
     root = resolve_comfyui_root(CONFIG_PATH)
     if names:  # nodes picked in the Links tab: scan only these, whether linked into custom_nodes or only in the repo
-        repo_dir, custom, _ = nodes_context()
-        repos = [p for n in names for p in [os.path.join(custom, n) if os.path.isdir(os.path.join(custom, n)) else os.path.join(repo_dir, n)] if os.path.isdir(p)]
+        repos = node_folders(names)
         REPO_KIND.update({r: kind for r in repos})
     else:
         if kind == "workflows":
@@ -1542,8 +1547,10 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/repo_delete":
                 if str(body.get("mode")) not in ("unlink", "delete"):
                     return self.send_json({"error": "bad mode"}, 400)
+                paths = node_folders([str(n) for n in body["names"]]) if "names" in body else [str(x) for x in body["paths"]]  # names: ticked in the Links tab
+                REPO_KIND.update({p: "nodes" for p in paths if "names" in body})
                 job = new_job("repos", changes=("scan-nodes", "scan-workflows"))
-                run_in_thread(job, repo_delete_job, [str(x) for x in body["paths"]], str(body["mode"]), bool(body.get("force")))
+                run_in_thread(job, repo_delete_job, paths, str(body["mode"]), bool(body.get("force")))
                 self.send_json({"job": job["id"]})
             elif self.path == "/api/add_workflow":
                 job = new_job("repos", changes=("scan-nodes", "scan-workflows"))
