@@ -47,6 +47,13 @@ label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted)
 #resultpanel > .toolbar { flex: none; border-bottom: 1px solid var(--line); }
 .chip { padding: 0 8px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; cursor: pointer; color: var(--muted); user-select: none; }
 .chip.on { border-color: var(--accent); color: var(--text); }
+.namebox { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); padding: 0 2px; }
+.namebox:focus-within { border-color: var(--accent); }
+.namebox input[type=text] { border: 0; background: transparent; padding: 2px 4px; outline: 0; field-sizing: content; min-width: 6ch; }
+.namebox b { padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--accent); font-size: 12px; user-select: none; }
+.namebox .clear { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 14px; line-height: 1; cursor: pointer; }
+.namebox .clear:hover { color: var(--text); }
+.namebox select { border: 0; background: transparent; padding: 0; width: 18px; }
 #lib-active .chip, #sub-wlibrary .changed { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 28%, var(--panel)); }  /* what narrows the list must be seen to be removed */
 #lib-changes-l.changed { border: 1px solid var(--warn); border-radius: 5px; padding: 0 6px; }
 .tablewrap { flex: 1; min-height: 0; overflow: auto; }
@@ -505,7 +512,9 @@ header .spacer { flex: 1; }
     <div class="grp" id="lib-setrow"><span class="gl">Set</span>
       <select id="lib-setfam" class="famsel" title="common = several models; techniques = an example of a method, whatever the model"></select>
       <select id="lib-settask"></select>
-      <button id="lib-set" disabled title="Saved inside the workflow file; for images and the import folder it is written into the imported JSON">Apply to selected</button>
+      <span id="lib-setslot"></span>
+      <button id="lib-set" disabled title="Saved inside the workflow file (for images and the import folder: into the imported JSON). Nothing is moved or renamed until you move the files.">Save to selected</button>
+      <span class="muted" id="lib-setpreview"></span>
       <span class="muted">for files the rules cannot place; empty = automatic again</span>
     </div>
     <div class="tablewrap">
@@ -2091,6 +2100,62 @@ document.addEventListener("change", e => {
   e.target.value = name;
 });
 
+// the name pattern ("AXXX_{NAME}") is one field: text around a chip that stays; the patterns the files have are offered
+const nameBox = id => `<span class="namebox" id="${id}" title="Added to the file name, kept in the workflow and applied at every move. Empty = no pattern."><input type="text" class="pre" placeholder="before"><b>NAME</b><input type="text" class="post" placeholder="after"><button type="button" class="clear" title="Clear both sides">×</button><select class="used" title="patterns used before"></select></span>`;
+function nameFill(box, pattern, mixed = false) {
+  const [pre = "", post = ""] = pattern.split("{NAME}");
+  box.querySelector(".pre").value = pre; box.querySelector(".post").value = post;
+  box.querySelector(".pre").placeholder = mixed ? "mixed" : "before";
+  box.dataset.mixed = mixed ? "1" : ""; box.dataset.touched = "";
+  nameUsed(box);
+}
+function nameUsed(box) {
+  const used = [...new Set([...Object.values(libScans), lib].flatMap(scan => scan ? scan.rows.map(r => r.name_pattern) : []))].filter(Boolean).sort();
+  box.querySelector(".used").innerHTML = '<option value="">▾</option>' + used.map(n => `<option>${esc(n)}</option>`).join("");
+  box.querySelector(".used").hidden = !used.length;
+}
+const namePattern = box => { const [pre, post] = [".pre", ".post"].map(c => box.querySelector(c).value); return pre || post ? `${pre}{NAME}${post}` : ""; };
+// what is saved: "" keeps (files with different patterns and the field untouched), "{NAME}" removes the pattern
+const nameSaved = box => box.dataset.mixed && !box.dataset.touched ? "" : namePattern(box) || "{NAME}";
+document.addEventListener("click", e => {
+  const box = e.target.closest(".namebox .clear")?.parentNode;
+  if (!box) return;
+  box.querySelector(".pre").value = box.querySelector(".post").value = "";
+  box.dataset.touched = "1";
+  box.dispatchEvent(new Event("namechange"));
+});
+document.addEventListener("input", e => {
+  const box = e.target.closest(".namebox");
+  if (!box) return;
+  if (e.target.matches("select")) { if (e.target.value) nameFill(box, e.target.value); e.target.value = ""; }
+  else e.target.value = e.target.value.replace(/[\\/:*?"<>|]/g, "");
+  box.dataset.touched = "1";
+  box.dispatchEvent(new Event("namechange"));
+});
+const nameUnwrap = (stem, pattern) => {
+  const [before, after] = pattern ? pattern.split("{NAME}").map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : [];
+  const found = pattern && stem.match(new RegExp(`^${before}(.+?)${after}$`, "i"));
+  return found ? found[1] : stem;
+};
+// the path a file gets from a pattern: the folder as planned now, its name wrapped
+function libNamed(r, pattern) {
+  const path = libTarget(r) || r.path, cut = path.lastIndexOf("/") + 1, stem = nameUnwrap(path.slice(cut).replace(/\.\w+$/, ""), r.name_pattern);
+  const now = pattern === "{NAME}" ? "" : pattern || r.name_pattern;
+  return path.slice(0, cut) + (now ? now.replace("{NAME}", stem) : stem) + ".json";
+}
+function libNameSync() {
+  const box = $("lib-setname");
+  if (box.dataset.touched) return;
+  const patterns = new Set(lib ? lib.rows.filter(r => libSel.has(r.path)).map(r => r.name_pattern) : []);
+  nameFill(box, patterns.size === 1 ? [...patterns][0] : "", patterns.size > 1);
+}
+function libSetPreview() {
+  const rows = lib ? lib.rows.filter(r => libSel.has(r.path)) : [], pattern = nameSaved($("lib-setname"));
+  $("lib-setpreview").textContent = rows.length && pattern ? `new name: ${libNamed(rows[0], pattern)}` + (rows.length > 1 ? ` (+${rows.length - 1} more)` : "") : "";
+}
+$("lib-setslot").innerHTML = nameBox("lib-setname");
+$("lib-setname").addEventListener("namechange", libSetPreview);
+
 function libOptions() {
   const fill = (id, all, values, extra = "") => {
     const keep = $(id).value, counts = {};
@@ -2102,6 +2167,7 @@ function libOptions() {
   fill("lib-task", "all tasks", lib.rows.map(r => r.task));
   fill("lib-domain", "all domains", lib.rows.map(r => r.domain));
   $("lib-setfam").innerHTML = famOptions($("lib-setfam").value, "family: automatic");
+  nameUsed($("lib-setname"));
   const task = $("lib-settask").value;
   $("lib-settask").innerHTML = '<option value="">task: automatic</option>' + lib.tasks.map(t => `<option ${t === task ? "selected" : ""}>${esc(t)}</option>`).join("");
   const states = {};
@@ -2756,7 +2822,8 @@ function libPlaceForm(r, row) {
   return `<h4>Place in the collection</h4>`
     + (row.status === "review" ? `<p class="risk">Needs review: the ${unclear} could not be told. Set it here and the new place appears.</p>` : "")
     + `<div class="acts"><select id="lib-pfam" class="famsel" title="common = several models; techniques = an example of a method, whatever the model">${famOptions(r.families.length === 1 ? r.families[0] : "", "family: automatic")}</select>
-      <select id="lib-ptask"><option value="">task: automatic</option>${lib.tasks.map(t => `<option ${t === r.task ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" id="lib-pset">Apply</button></div>`
+      <select id="lib-ptask"><option value="">task: automatic</option>${lib.tasks.map(t => `<option ${t === r.task ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      ${nameBox("lib-pname")}<button type="button" id="lib-pset" title="Saved inside the workflow file. Nothing is moved or renamed until you move it.">Save</button> <span class="muted" id="lib-ppreview"></span></div>`
     + (target ? `<p>new place: <span class="mono" style="overflow-wrap:anywhere">${esc(target)}</span></p><p class="acts">${actButton("move", "move", verb, "", "primary")}</p>` : "");
 }
 // inside the ComfyUI frame (comfy_extension): the page of ComfyUI that takes a chosen workflow, on this machine only
@@ -2792,7 +2859,8 @@ async function libPick(path, trashed) {
     previewDraw(preview, row || r, path, where);
     preview.onclick = () => preview.large?.();
   }
-  if ($("lib-pfam")) $("lib-pset").onclick = () => libTag([path], $("lib-pfam").value, $("lib-ptask").value, () => libPick(path));
+  if ($("lib-pname")) { nameFill($("lib-pname"), r.name_pattern); $("lib-pname").addEventListener("namechange", () => { $("lib-ppreview").textContent = `new name: ${libNamed(row || r, nameSaved($("lib-pname")))}`; }); }
+  if ($("lib-pfam")) $("lib-pset").onclick = () => libTag([path], $("lib-pfam").value, $("lib-ptask").value, nameSaved($("lib-pname")), () => libPick(path));
   box.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     const act = b.dataset.act;
     if (act === "move") return libApply([{from: path, to: libTarget(row)}]);
@@ -2965,6 +3033,7 @@ function libUpdateSel() {
   $("lib-delete").textContent = view === "dups" ? "Delete marked…" : view === "trash" ? "Delete forever…" : "Delete selected…";
   $("lib-delete").disabled = !n;
   $("lib-set").disabled = !libSel.size;
+  libNameSync(); libSetPreview();
   $("lib-move").disabled = view === "trash" ? !n : !(lib && lib.rows.some(r => libSel.has(r.path) && libTarget(r)));
   libHistory.refresh();
 }
@@ -3045,15 +3114,15 @@ $("lib-move").onclick = () => {
 };
 $("lib-delete").onclick = () => ($("lib-view").value === "trash" ? trashPurge : libDelete)([...libPickedSet()]);
 $("lib-undo").onclick = () => libChange("Take back the last move, import or deletion?", "Undo", "undo", {});
-async function libTag(paths, family, task, after = () => {}) {
+async function libTag(paths, family, task, name, after = () => {}) {
   try {
-    const res = await api("/api/library_tag", {source: libSource(), paths, family, task});
+    const res = await api("/api/library_tag", {source: libSource(), paths, family, task, name});
     lib = libScans[libSource()] = res;
     if (res.errors.length) { showLog("Set family / task", "", "failed"); logAdd(res.errors); }
     libOptions(); libTree(); libRender(); after();
   } catch (e) { alert(e.message); }
 }
-$("lib-set").onclick = () => { const paths = [...libSel]; libTag(paths, $("lib-setfam").value, $("lib-settask").value, () => libHistory.used(paths)); };
+$("lib-set").onclick = () => { const paths = [...libSel]; libTag(paths, $("lib-setfam").value, $("lib-settask").value, nameSaved($("lib-setname")), () => { libHistory.used(paths); $("lib-setname").dataset.touched = ""; libNameSync(); }); };
 function libOpen(source) {
   if (libJob) return;  // the running scan belongs to the section shown
   libSrc = source;
@@ -3155,7 +3224,7 @@ $("c-runall").onclick = () => { $("c-all").onclick(); $("c-run").onclick(); };
 // a click-to-clear "x" inside every text field (also called for the fields the Settings dialog builds)
 function addClear(root) {
  root.querySelectorAll("input[type=text]").forEach(inp => {
-  if (inp.parentNode.classList.contains("clr")) return;
+  if (inp.parentNode.classList.contains("clr") || inp.closest(".namebox")) return;
   const wrap = document.createElement("span"); wrap.className = "clr";
   inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
   const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.title = "Clear"; x.textContent = "×";

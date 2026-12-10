@@ -147,9 +147,16 @@ def original_names(root: str, journal_dir: Path) -> Dict[str, str]:
     return names
 
 
+def _unwrap(stem: str, pattern: str) -> str:
+    """The name without what a name pattern ("AXXX_{NAME}") adds, so that it is never added twice."""
+    before, _, after = pattern.partition("{NAME}")
+    found = re.fullmatch(f"{re.escape(before)}(.+?){re.escape(after)}", stem, re.I) if pattern else None
+    return found[1] if found else stem
+
+
 def _author_words(row: dict) -> List[str]:
     """The words of the name the author gave; [] for names that say nothing and for <task>_<one word>_L<n>, as this tool used to name by the model."""
-    stem = Path(row.get("original") or row["name"]).stem
+    stem = _unwrap(Path(row.get("original") or row["name"]).stem, row["name_pattern"])
     if re.fullmatch(rf"(?:{'|'.join(TASKS)})_[^-]*_L[1-5](_\d+)?", stem):
         return []
     stem = re.sub(r"(_\d+)+_?$|\(\d+\)$", "", stem)  # counters of copies and of saved pictures
@@ -178,7 +185,7 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
         taken: set = set()
         for row in rows:
             row[key] = ""
-            if row["status"] not in ("move", "new", "ok") or (row["status"] == "ok" and not rename):
+            if row["status"] not in ("move", "new", "ok") or (row["status"] == "ok" and not rename and not row["name_pattern"]):
                 continue
             version = f"_v{row['version']}" if row["version"] else ""
             if rename:
@@ -189,7 +196,9 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
                              if w not in services and not family_of_file(w) and not any(re.search(p, w, re.I) for p in services.values()))]
                 stem = f"{row['task']}_{'-'.join(list(dict.fromkeys('-'.join(words).split('-')))[:6]) or 'basic'}{version}_L{row['complexity']}"
             else:
-                stem = Path(row["name"]).stem
+                stem = _unwrap(Path(row["name"]).stem, row["name_pattern"])
+            if row["name_pattern"]:
+                stem = row["name_pattern"].replace("{NAME}", stem)
             own = None if importing or row["image"] else row["path"].lower()  # a file moved inside dest may keep its own place
             target, n = f"{row['suggested']}/{stem}.json", 1
             while target.lower() != own and (target.lower() in taken or os.path.exists(os.path.join(dest, target))):
@@ -266,14 +275,15 @@ def _save_pick(path: str, pick: dict) -> None:
 
 
 def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: str, picks: Dict[str, dict],
-              dest: str = "", known: Optional[Dict[str, str]] = None, cache: Optional[dict] = None) -> List[str]:
-    """Set family and task by hand ("" = automatic) and update `rows`. Library JSON files store it; for images and
-    import folders it is held in `picks` and written into the file that an import creates. Returns errors."""
+              dest: str = "", known: Optional[Dict[str, str]] = None, cache: Optional[dict] = None, name: str = "") -> List[str]:
+    """Set family and task by hand ("" = automatic) and the name pattern ("AXXX_{NAME}"; "" keeps the one a file has, "{NAME}" removes it)
+    and update `rows`. Library JSON files store it; for images and import folders it is held in `picks` and written into the file that an import creates. Returns errors."""
     if family and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", family):
         raise ValueError("family: lower case letters, digits, _ . - only")
     if task and task not in TASKS:
         raise ValueError(f"unknown task: {task}")
-    pick = {k: v for k, v in (("family", family), ("task", task)) if v}
+    if name and (name.count("{NAME}") != 1 or re.search(r'[\\/:*?"<>|\r\n]', name.replace("{NAME}", ""))):
+        raise ValueError('name: one {NAME}, and none of \\ / : * ? " < > |')
     at = {r["path"]: i for i, r in enumerate(rows)}
     errors = []
     for rel in rels:
@@ -281,6 +291,8 @@ def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: s
         try:
             if row["locked"] or row["error"]:
                 raise ValueError("protected or not readable")
+            pattern = "" if name == "{NAME}" else name or row["name_pattern"]
+            pick = {k: v for k, v in (("family", family), ("task", task), ("name", pattern)) if v}
             if dest or row["image"]:
                 picks[rel] = pick
             else:

@@ -397,7 +397,7 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
     filename = Path(path).name
     row = {"name": filename, "error": "", "format": "", "families": [], "used_families": [], "family_source": "", "generation": "", "domain": "", "task": "", "complexity": 0,
            "features": [], "images": 0, "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "", "parts": [],
-           "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False}
+           "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False, "name_pattern": ""}
     try:
         stat = Path(path).stat()
         row.update(mtime=int(stat.st_mtime), size=stat.st_size)
@@ -440,6 +440,7 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
         if task in ("t2v", "i2v", "v2v"):  # no model: the video is only handled, not made
             task = "video"
     row["picked"] = bool(pick.get("family") or pick.get("task"))
+    row["name_pattern"] = str(pick.get("name") or "")
     aside = f'{RULES["note_nodes"]}|{RULES["pass_nodes"]}'
     working = [n for n in nodes if not _search(aside, n["type"])]  # two copies often differ in their notes and reroutes only
     counts: Dict[str, int] = {}

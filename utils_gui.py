@@ -1257,7 +1257,7 @@ def library_post(action: str, body: dict) -> dict:
     with LIBRARY_LOCK:
         paths = [str(p) for p in body.get("paths", [])]
         if action == "tag":
-            errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED)
+            errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED, str(body.get("name", "")).strip())
             return {**library_view(source), "errors": errors}
         if action == "delete":
             if source == "github":

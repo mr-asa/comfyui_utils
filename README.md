@@ -55,6 +55,17 @@ What changed in the toolbox and why:
 ### Release notes
 
 <details open>
+<summary><b>2026-12-10</b></summary>
+
+- **Name pattern.** A field in the Set row and the details (`AXXX_{NAME}`) adds your own prefix or suffix to a file name. It is kept inside the workflow, so rescans, moves and renames never lose it, and it is never added twice. `{NAME}` alone removes it.
+- **Save in place.** A workflow opened from **My workflows** in ComfyUI is the file itself: Save overwrites it. Other sources open as a copy.
+- **Remembers the last folder** of the Library after a restart.
+- **Workflows without a model** (video stitching, loops, filters, ...) go to `techniques/<task>`; model-less video tools to `techniques/video`.
+- **Delete** in the Links tab removes the folders of selected nodes; the Git tab has separate **Unlink** and **Delete** buttons.
+
+</details>
+
+<details>
 <summary><b>2026-12-07</b></summary>
 
 - **See a workflow without opening it.** Its details show a drawing of the graph; click it for a large view with zoom, pan and subgraphs.
