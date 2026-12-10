@@ -488,7 +488,7 @@ header .spacer { flex: 1; }
       <button class="primary" id="lib-scan">Scan</button>
       <span class="sep"></span>
       <select id="lib-view"><option value="table">Table</option><option value="cards">Cards</option><option value="stats">Statistics</option><option value="dups">Duplicates</option><option value="trash">Trash</option></select>
-      <select id="lib-pics" title="What the preview of a workflow stored in an image shows; the button on a preview switches that one"><option value="picture">images: picture</option><option value="graph">images: graph</option></select>
+      <select id="lib-pics" title="What a preview shows: the picture (the workflow's own image, else the newest one in output with the same graph) or the graph; the button on a preview switches that one"><option value="picture">previews: picture</option><option value="graph">previews: graph</option></select>
       <span class="muted" id="lib-root"></span>
     </div>
     <div class="grp"><span class="gl">Filter</span>
@@ -664,7 +664,7 @@ const RANK = Object.fromEntries(STATES.map((s, i) => [s, i]));
 const LABEL = {"broken": "pip check", "safe-deps": "safe +deps", "wheel-update": "wheel update", "wheel": "from wheel", "risky-deps": "risky: +deps", "risky-blocked": "risky: blocked"};
 const sideTip = r => (r.side_changes || []).map(c => `${c.name} ${c.from || "-"} -> ${c.to || "-"}`).join("\n");
 let data = null, rules = {hold: new Set(), pins: {}}, selected = new Set(), activeStates = new Set(STATES);
-let sortKey = "state", sortDir = 1, pending = null, previewSeq = 0, auditJob = null, previewJob = null;
+let [sortKey, sortDir] = savedSort("audit", ["state", 1], 'th[data-k="%"]'), pending = null, previewSeq = 0, auditJob = null, previewJob = null;
 
 // what "Install selected" will put into the venv for a row
 function plan(r) {
@@ -685,6 +685,28 @@ async function api(path, body) {
 }
 function markSort(sel, attr, key, dir) {
   document.querySelectorAll(sel).forEach(th => { const on = th.dataset[attr] === key; th.classList.toggle("sorted", on); th.dataset.dir = on ? (dir > 0 ? "asc" : "desc") : ""; });
+}
+// the sort of a table is kept between runs: [key, direction]; `sel` finds the header of a key ("%")
+function savedSort(name, fallback, sel) {
+  try { const s = JSON.parse(localStorage.getItem("sort-" + name)); if (s && (s[1] === 1 || s[1] === -1) && document.querySelector(sel.replace("%", s[0]))) return s; } catch (e) {}
+  return fallback;
+}
+function saveSort(name, key, dir) { try { localStorage.setItem("sort-" + name, JSON.stringify([key, dir])); } catch (e) {} }
+// filter chips: click shows or hides one, alt+click shows only that one, again shows all
+function chipClicks(box, all, active, render) {
+  box.querySelectorAll(".chip").forEach(c => {
+    c.title = "Click: show or hide. Alt+click: only this one, again for all";
+    c.onclick = e => {
+      const set = active(), s = c.dataset.s;
+      if (e.altKey) {
+        const alone = all.every(x => set.has(x) === (x === s));
+        set.clear();
+        (alone ? all : [s]).forEach(x => set.add(x));
+      } else set.has(s) ? set.delete(s) : set.add(s);
+      box.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", set.has(x.dataset.s)));
+      render();
+    };
+  });
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const verParts = v => String(v).split("+")[0].split(/[^0-9]+/).filter(Boolean).map(Number);
@@ -886,7 +908,7 @@ function buildFilters() {
   $("node").innerHTML = '<option value="">all nodes</option>' + nodes.map(n => `<option>${esc(n)}</option>`).join("");
   const counts = {}; data.rows.forEach(r => counts[r.state] = (counts[r.state] || 0) + 1);
   $("chips").innerHTML = STATES.filter(s => counts[s]).map(s => `<span class="chip ${activeStates.has(s) ? "on" : ""}" data-s="${s}">${LABEL[s] || s} ${counts[s]}</span>`).join(" ");
-  $("chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const s = c.dataset.s; activeStates.has(s) ? activeStates.delete(s) : activeStates.add(s); c.classList.toggle("on"); render(); });
+  chipClicks($("chips"), STATES, () => activeStates, render);
 }
 
 function isUnchanged(r) { return r.unchanged ?? (r.state === "ok" && !r.issue); }
@@ -1367,7 +1389,7 @@ $("selvis").onclick = () => { visibleRows().forEach(r => selected.add(r.name)); 
 const pTicked = () => selected;
 const pHistory = selHistory($("selnone"), () => pTicked, name => !!data && data.rows.some(r => r.name === name), () => data && render());
 ["search", "hide", "node"].forEach(id => $(id).oninput = render);
-document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; render(); });
+document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; saveSort("audit", sortKey, sortDir); render(); });
 
 // ---- tabs
 document.querySelectorAll("header nav button").forEach(b => b.insertAdjacentHTML("beforeend", '<span class="tn"></span><span class="tp"><i></i></span>'));
@@ -1550,7 +1572,7 @@ function setRepoOptions() {
 setRepoOptions();
 try { $(p + "-ask").checked = localStorage.getItem(p + "-ask") !== "0"; } catch (e) {}
 $(p + "-ask").onchange = () => { try { localStorage.setItem(p + "-ask", $(p + "-ask").checked ? "1" : "0"); } catch (e) {} };
-let repos = [], rSel = new Set(), rActive = new Set(RSTATES), rJob = null, rSortKey = "state", rSortDir = 1, rPicked = "", rDetailSeq = 0, rBranch = new Map();
+let repos = [], rSel = new Set(), rActive = new Set(RSTATES), rJob = null, [rSortKey, rSortDir] = savedSort("repos-" + p, ["state", 1], '#tab-' + tabId + ' th[data-rk="%"]'), rPicked = "", rDetailSeq = 0, rBranch = new Map();
 
 async function startScan(names) {  // names: scan only these nodes (picked in Links), otherwise everything
   if (rJob) return;
@@ -1585,7 +1607,7 @@ api("/api/last_job?scope=scan-" + kind).then(last => {
 function rBuildChips() {
   const counts = {}; repos.forEach(r => counts[r.state] = (counts[r.state] || 0) + 1);
   $(p + "-chips").innerHTML = RSTATES.filter(x => counts[x]).map(x => `<span class="chip ${rActive.has(x) ? "on" : ""}" data-s="${x}">${RLABEL[x] || x} ${counts[x]}</span>`).join(" ");
-  $(p + "-chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const x = c.dataset.s; rActive.has(x) ? rActive.delete(x) : rActive.add(x); c.classList.toggle("on"); rRender(); });
+  chipClicks($(p + "-chips"), RSTATES, () => rActive, rRender);
 }
 
 function rVisible() {
@@ -1802,7 +1824,7 @@ $(p + "-selvis").onclick = () => { rVisible().forEach(r => rSel.add(r.path)); rR
 const ticked = () => rSel;
 const picks = selHistory($(p + "-selnone"), () => ticked, path => repos.some(r => r.path === path), rRender);
 ["search", "hide", "dirtyonly", "tag"].forEach(id => { if ($(p + "-" + id)) $(p + "-" + id).oninput = rRender; });
-document.querySelectorAll("#tab-" + tabId + " th[data-rk]").forEach(th => th.onclick = () => { rSortDir = rSortKey === th.dataset.rk ? -rSortDir : 1; rSortKey = th.dataset.rk; rRender(); });
+document.querySelectorAll("#tab-" + tabId + " th[data-rk]").forEach(th => th.onclick = () => { rSortDir = rSortKey === th.dataset.rk ? -rSortDir : 1; rSortKey = th.dataset.rk; saveSort("repos-" + p, rSortKey, rSortDir); rRender(); });
 // the Git / Links switch hands the selection over by node name
 return {render: rRender, scan: startScan, busy: () => !!rJob, find: name => repos.find(r => r.name === name), pick: name => { const r = repos.find(x => x.name === name); if (r) { rPick(r.path); rRender(); document.querySelector(`#${p}-rows tr[data-p="${CSS.escape(r.path)}"]`)?.scrollIntoView({block: "center"}); } }, names: () => repos.length ? [...rSel].map(x => repos.find(r => r.path === x).name) : null, used: names => picks.used(repos.filter(r => names.includes(r.name)).map(r => r.path)), select: names => { rSel = new Set(repos.filter(r => names.includes(r.name)).map(r => r.path)); rRender(); }};
 }
@@ -1813,7 +1835,7 @@ repoTab("w", "workflows", "workflows");
 const NKINDS = ["junk", "direct", "external", "unlinked", "linked"];
 const NRANK = Object.fromEntries(NKINDS.map((x, i) => [x, i]));
 const nodeTags = name => (nodes && nodes.rows.find(r => r.name === name) || {tags: []}).tags;
-let nodes = null, nSel = new Set(), nActive = new Set(NKINDS), nSortKey = "kind", nSortDir = 1;
+let nodes = null, nSel = new Set(), nActive = new Set(NKINDS), [nSortKey, nSortDir] = savedSort("nodes", ["kind", 1], 'th[data-nk="%"]');
 
 async function nLoad() {
   try { nodes = await api("/api/nodes_state"); } catch (e) { logAdd(["Nodes: " + e.message]); setStatus("failed"); return; }
@@ -1827,7 +1849,7 @@ async function nLoad() {
   $("n-preset").innerHTML = Object.entries(nodes.presets).map(([n, v]) => `<option value="${esc(n)}">${esc(n)} (${v.mode}, ${v.count})</option>`).join("");
   const counts = {}; nodes.rows.forEach(r => counts[r.kind] = (counts[r.kind] || 0) + 1);
   $("n-chips").innerHTML = NKINDS.filter(x => counts[x]).map(x => `<span class="chip ${nActive.has(x) ? "on" : ""}" data-s="${x}">${x} ${counts[x]}</span>`).join(" ");
-  $("n-chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const x = c.dataset.s; nActive.has(x) ? nActive.delete(x) : nActive.add(x); c.classList.toggle("on"); nRender(); });
+  chipClicks($("n-chips"), NKINDS, () => nActive, nRender);
   nRender();
 }
 
@@ -2025,7 +2047,7 @@ $("n-gitscan").onclick = () => {
   gitTab.scan(nNames());
 };
 ["n-search", "n-tag", "n-hidelinked"].forEach(id => $(id).oninput = nRender);
-document.querySelectorAll("th[data-nk]").forEach(th => th.onclick = () => { nSortDir = nSortKey === th.dataset.nk ? -nSortDir : th.dataset.nk === "added" ? -1 : 1; nSortKey = th.dataset.nk; nRender(); });  // dates start newest first
+document.querySelectorAll("th[data-nk]").forEach(th => th.onclick = () => { nSortDir = nSortKey === th.dataset.nk ? -nSortDir : th.dataset.nk === "added" ? -1 : 1; nSortKey = th.dataset.nk; saveSort("nodes", nSortKey, nSortDir); nRender(); });  // dates start newest first
 document.querySelector('nav button[data-tab="repos"]').addEventListener("click", () => { if (!nodes) nLoad(); });
 document.querySelectorAll("button[data-sub]").forEach(b => b.onclick = () => {
   const links = b.dataset.sub === "links";
@@ -2053,7 +2075,7 @@ const libScans = {};  // the last result per source
 const LSOURCES = {github: "GitHub", import: "Import folder", library: "My workflows"};  // the sections of the folder tree
 let libSrc = "library";
 const libSource = () => libSrc;
-let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), libSort = "name", libDir = 1, libPicked = "";
+let lib = null, libJob = null, libSel = new Set(), libActive = new Set(LSTATES), [libSort, libDir] = savedSort("library", ["name", 1], 'th[data-lk="%"]'), libPicked = "";
 const libFilter = {folder: "", model: "", pack: "", level: "", period: "", copies: ""};
 try { [libSrc, libFilter.folder] = JSON.parse(localStorage.getItem("lib-place")) || [libSrc, ""]; } catch (e) {}  // the section and folder shown last
 const libTarget = r => $("lib-rename").checked ? r.target_renamed : r.target;
@@ -2173,7 +2195,7 @@ function libOptions() {
   const states = {};
   lib.rows.forEach(r => states[r.status] = (states[r.status] || 0) + 1);
   $("lib-chips").innerHTML = LSTATES.filter(s => states[s]).map(s => `<span class="chip ${libActive.has(s) ? "on" : ""}" data-s="${s}">${LLABEL[s]} ${states[s]}</span>`).join(" ");
-  $("lib-chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { const s = c.dataset.s; libActive.has(s) ? libActive.delete(s) : libActive.add(s); c.classList.toggle("on"); libRender(); });
+  chipClicks($("lib-chips"), LSTATES, () => libActive, libRender);
 }
 
 function libTree() {
@@ -2846,7 +2868,8 @@ async function libPick(path, trashed) {
     + `<p class="acts">${EMBED && !trashed && !r.error ? actButton("load", "move", "Load in ComfyUI", "My workflows: saving in ComfyUI overwrites this file; other sources open as a copy", "primary") : ""}${actButton("copy", "copy", "Copy path")}${actButton("edit", r.image ? "image" : "edit", r.image ? "Open image" : "Open in editor", r.image ? "The Windows image viewer" : "VS Code if it is on PATH, else Notepad")}${actButton("reveal", "folder", "Show in Explorer")}${trashed ? actButton("restore", "restore", "Restore…") + actButton("purge", "trash", "Delete forever…", "", "danger") : r.locked || libSource() === "github" ? "" : actButton("delete", "trash", "Delete…", "", "danger")}</p>`
     + (r.error ? `<p class="bad">${esc(r.error)}</p>` : `<p>${esc(r.families.join(", ") || "unknown family")}${r.family_source ? ` <span class="muted">(by ${esc(r.family_source)})</span>` : ""}<br>${esc(r.domain)} · ${esc(r.task)} · L${r.complexity} · ${r.num_nodes} nodes<br>${esc(libAbout(row || r))}</p>`
       + (row?.original && row.original !== r.name ? `<p class="muted">was: <span class="mono">${esc(row.original)}</span></p>` : "")
-      + '<div id="lib-graph" class="preview" title="Click to enlarge"></div>')
+      + '<div id="lib-graph" class="preview" title="Click to enlarge"></div>'
+      + (row && !r.image && !r.locked && libSource() === "library" ? `<div class="acts"><input id="lib-pimg" class="mono" style="flex:1;min-width:0" value="${esc(r.preview)}" placeholder="preview image: the newest one in output" title="Paste an image in the output folder (sub/name.png) or a full path: it is saved in the workflow file and shown. A wrong path is dropped. Empty = the newest image generated from this workflow.">${r.preview ? '<button type="button" id="lib-pimgclear" title="Clear: show the newest image of this workflow again">×</button>' : ""}<button type="button" id="lib-pimgopen" title="Choose an image…"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${ACT_ICONS.folder}</svg></button></div>` : ""))
     + (r.twin ? `<h4>Same workflow</h4><div class="mono" style="overflow-wrap:anywhere">${esc(r.twin.full)}</div><div class="muted">${day(r.twin.mtime)} · ${r.twin.num_nodes} nodes · ${(r.twin.size / 1024).toFixed(0)} KB<br>${r.twin.same_file ? "The files are identical byte for byte." : "Same nodes, values and links; layout, notes, colors or the file format differ."}</div><p class="acts">${actButton("twin-edit", "edit", "Open it")}${actButton("twin-reveal", "folder", "Show it in Explorer")}</p>` : "")
     + (r.locked ? '<p class="muted">Protected folder: listed only.</p>' : row && !r.error && !r.twin ? libPlaceForm(r, row) : "")
     + (r.models.length || packs.length ? WHERE_HINT : "")
@@ -2854,6 +2877,20 @@ async function libPick(path, trashed) {
     + (packs.length ? `<h4>Custom node packs</h4>${packs.map(x => `<div class="mrow">${lib.packs[x] ? packIcon(x) : ""}<span>${esc(x)}</span></div>`).join("")}` : "")
     + (nodes.length ? `<h4>Nodes</h4>${nodes.map(([t, n]) => `<div class="mono">${n > 1 ? n + "× " : ""}${esc(t)}</div>`).join("")}` : "");
   box.querySelectorAll("[data-model]").forEach(a => a.onclick = () => libSetModel(a.dataset.model));
+  if ($("lib-pimg")) {
+    const pin = async value => {
+      try { await api("/api/library_pin", {...where, preview: value}); } catch (e) { return alert(e.message); }
+      previews.delete(row);
+      libRender();  // the card of the list draws its preview again
+      libPick(path);
+    };
+    $("lib-pimg").onchange = () => pin($("lib-pimg").value);
+    $("lib-pimg").onpaste = () => setTimeout(() => $("lib-pimg").onchange(), 0);
+    if ($("lib-pimgclear")) $("lib-pimgclear").onclick = () => pin("");
+    $("lib-pimgopen").onclick = async () => {
+      try { const {path: file} = await api("/api/library_pickfile", {}); if (file) pin(file); } catch (e) { alert(e.message); }
+    };
+  }
   const preview = $("lib-graph");
   if (preview) {
     previewDraw(preview, row || r, path, where);
@@ -2915,10 +2952,19 @@ function graphSvg(data, graph) {
 }
 const previews = new WeakMap();  // row -> what was fetched for its preview; a scan makes new rows
 const previewMode = new Map();  // path -> the choice made on that one preview
-const modeOf = (path, image) => image ? previewMode.get(path) || $("lib-pics").value : "graph";
+const modeOf = path => previewMode.get(path) || $("lib-pics").value;
+// the lookup in output is slow: a few at a time, or the cards fill the connections of the browser and the detail panel waits
+const lookups = {busy: 0, queue: []};
+function lookup(start) {
+  return new Promise((resolve, reject) => {
+    const run = () => { lookups.busy++; start().then(resolve, reject).finally(() => { lookups.busy--; lookups.queue.shift()?.(); }); };
+    lookups.busy < 2 ? run() : lookups.queue.push(run);
+  });
+}
 function previewData(row, where, mode) {
   const seen = previews.get(row) || {};
   previews.set(row, seen);
+  if (mode === "picture" && !row.image) return seen[mode] ||= lookup(() => api("/api/library_preview", where));
   return seen[mode] ||= api("/api/library_" + mode, where);
 }
 // the API format saves no positions: columns by how far a node is from the first ones
@@ -2940,15 +2986,26 @@ function apiLayout(api) {
 
 // draws the picture or the schematic of one workflow into `box`; returns how to show it large
 async function previewDraw(box, row, path, where) {
-  const mode = modeOf(path, row.image);
-  let found;
-  try { found = await previewData(row, where, mode); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
-  if (!box.isConnected || mode !== modeOf(path, row.image)) return;
+  const wanted = modeOf(path), current = () => box.isConnected && wanted === modeOf(path);
+  try {
+    if (wanted === "picture" && !row.image) {  // a workflow file: its picture is looked up in output, which takes a while, so the graph comes first
+      previewShow(box, row, path, where, "graph", await previewData(row, where, "graph"));
+      const found = await previewData(row, where, "picture");
+      if (found.url && current()) previewShow(box, row, path, where, "picture", found);
+    } else {
+      const found = await previewData(row, where, wanted);
+      if (current()) previewShow(box, row, path, where, wanted, found);
+    }
+  } catch (e) { if (current()) box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+function previewShow(box, row, path, where, mode, found) {
+  if (!box.isConnected) return;
   const saved = found.workflow, data = Array.isArray(saved?.nodes) ? saved : apiLayout(saved);
   if (mode === "graph" && !data.nodes.length) box.innerHTML = '<span class="muted">Nothing to draw</span>';
   else box.innerHTML = mode === "picture" ? `<img src="${found.url}" alt="">` : graphSvg(data, data);
   if (mode === "graph" && data !== saved && data.nodes.length) box.insertAdjacentHTML("beforeend", '<span class="pnote" title="The file saves no positions, the layout is made up here">API format</span>');
-  if (row.image) {
+  if (row.image || mode === "picture" || previewMode.has(path)) {
     box.insertAdjacentHTML("beforeend", `<button type="button" class="pswap">${mode === "picture" ? "graph" : "picture"}</button>`);
     box.lastChild.onclick = e => { e.stopPropagation(); previewMode.set(path, mode === "picture" ? "graph" : "picture"); previewDraw(box, row, path, where); };
   }
@@ -3076,7 +3133,7 @@ $("lib-pics").onchange = () => {
 try { $("lib-rename").checked = localStorage.getItem("lib-rename") !== "0"; $("lib-changes").checked = localStorage.getItem("lib-changes") === "1"; } catch (e) {}
 ["lib-rename", "lib-changes"].forEach(id => $(id).onchange = () => { try { localStorage.setItem(id, $(id).checked ? "1" : "0"); } catch (e) {} if (lib) libRender(); });
 ["lib-search", "lib-family", "lib-task", "lib-domain", "lib-kind", "lib-view"].forEach(id => $(id).oninput = libRender);
-document.querySelectorAll("th[data-lk]").forEach(th => th.onclick = () => { libDir = libSort === th.dataset.lk ? -libDir : 1; libSort = th.dataset.lk; libRender(); });
+document.querySelectorAll("th[data-lk]").forEach(th => th.onclick = () => { libDir = libSort === th.dataset.lk ? -libDir : 1; libSort = th.dataset.lk; saveSort("library", libSort, libDir); libRender(); });
 $("lib-selvis").onclick = () => {
   if ($("lib-view").value === "trash") trashShown().forEach(f => trashSel.add(f.id));
   else if (lib) libVisible().forEach(r => { if (!r.locked) libSel.add(r.path); });
@@ -3247,13 +3304,14 @@ const PATH_FIELDS = [
   ["workflows_library_dir", "My workflows", "Your own workflows, as ComfyUI shows them (Workflows → Library)."],
   ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources); Workflows → Library → GitHub lists them."],
   ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
+  ["output_dir", "Output folder", "Where ComfyUI saves images. Library previews of a workflow take the newest image here that carries it; a path in extra.arrange.preview is relative to it."],
   ["wheel_dir", "Wheel folder", "Downloaded prebuilt wheels."],
 ];
 // what an empty field means; "" = the field is optional
 function pathDefault(key) {
   if (key === "wheel_dir") return S.wheel_default;
   const root = (S.paths.comfyui_root || "").trim().replace(/[\\/]+$/, "");
-  const inside = {custom_nodes_path: ["custom_nodes"], workflows_library_dir: ["user", "default", "workflows"], workflows_dir: ["user", "default", "workflows", "github"]}[key];
+  const inside = {custom_nodes_path: ["custom_nodes"], workflows_library_dir: ["user", "default", "workflows"], workflows_dir: ["user", "default", "workflows", "github"], output_dir: ["output"]}[key];
   return root && inside ? [root, ...inside].join(root.includes("\\") ? "\\" : "/") : "";
 }
 const pathHint = key => key === "comfyui_root" ? "" : pathDefault(key) ? "default: " + pathDefault(key) : "optional";
@@ -3278,7 +3336,7 @@ function setRender() {
     ${pathRow("custom_nodes_repo_path")}
     <div class="srow"><label class="sl">Workflow library in ComfyUI${help("Adds a Library button to the ComfyUI top bar: it opens this library over ComfyUI and loads the chosen workflow. A link in custom_nodes is created, nothing is copied. Restart ComfyUI afterwards. Save changed folders first.")}</label><button type="button" id="set-embed" disabled>Add to ComfyUI</button><span class="muted" id="set-embed-msg"></span></div>
     <h3>Workflow folders</h3>
-    ${["workflows_library_dir", "workflows_dir", "workflows_import_dir"].map(pathRow).join("")}
+    ${["workflows_library_dir", "workflows_dir", "workflows_import_dir", "output_dir"].map(pathRow).join("")}
     <h3>Wheels</h3>
     ${pathRow("wheel_dir")}
     <h3>Venvs</h3>
@@ -3527,6 +3585,24 @@ document.addEventListener("mousedown", e => {
   document.addEventListener("dblclick", e => { const hit = edge(e); if (hit) { delete widths[hit.key]; apply(); save(); } }, true);
   apply();
 })();
+
+// choices of the page that are not remembered where they are made: kept between runs
+function remember(ids) {
+  ids.forEach(id => {
+    const el = $(id), key = "ui-" + id, box = el.type === "checkbox";
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null && box) el.checked = v === "1";
+      else if (v !== null && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === v))) el.value = v;
+    } catch (e) {}
+    el.addEventListener(el.type === "text" ? "input" : "change", () => { try { localStorage.setItem(key, box ? (el.checked ? "1" : "0") : el.value); } catch (e) {} });
+  });
+}
+remember(["b-py", "b-cuda", "b-torch", "b-top", "b-seed", "b-remote", "b-exclude", "b-prefer", "b-skip",
+  "r-fetch", "r-disabled", "r-newlink", "r-hide", "r-dirtyonly", "n-hidelinked",
+  "w-fetch", "w-hide", "w-dirtyonly", "hide", "c-diff", "c-fav", "lib-remove", "ver-ok", "ver-pre", "ver-py"]);
+try { const v = localStorage.getItem("lib-view"); if (v === "table" || v === "cards") $("lib-view").value = v; } catch (e) {}  // the others need a scan or the trash
+$("lib-view").addEventListener("change", () => { if (["table", "cards"].includes($("lib-view").value)) try { localStorage.setItem("lib-view", $("lib-view").value); } catch (e) {} });
 
 let firstTab = "build";
 try { firstTab = localStorage.getItem("tab") || firstTab; } catch (e) {}

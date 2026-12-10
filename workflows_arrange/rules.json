@@ -162,5 +162,7 @@
     ],
     "name_junk": "^(safetensors|json|lora|loras|rank|step\\d*|steps|rank\\d+|r\\d+|bf16|new|subgraph|group|untitled|unsaved|copy|final|comfyui|wf|api|and|the|for|with|to|by|multi)$",
     "heading_junk": "about|report|issue|tips|recommended|model|download|link|install|requirement|read ?me|note|instruction|setup|how to|guide|author|support|follow|公众号",
-    "duplicate_similarity": 0.97
+    "duplicate_similarity": 0.97,
+    "output_scan_limit": 500,
+    "preview_similarity": 0.9
 }

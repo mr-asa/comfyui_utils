@@ -347,6 +347,22 @@ def _digest(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
+def compared_nodes(entries: List[dict]) -> List[dict]:
+    """The nodes that tell two workflows apart: notes and reroutes only count in a file that has nothing else."""
+    nodes = [n for n in entries if n["type"] != "subgraph"]
+    aside = f'{RULES["note_nodes"]}|{RULES["pass_nodes"]}'
+    return [n for n in entries if not _search(aside, n["type"])] if any(not _search(aside, n["type"]) for n in nodes) else nodes
+
+
+def file_graph(path: str) -> tuple:
+    """The `hash` and `parts` of parse_file, without the rest of the analysis."""
+    entries = load_nodes(read_workflow(path))
+    if not entries:
+        return "", []
+    compared = compared_nodes(entries)
+    return graph_hash(compared), graph_parts(compared)
+
+
 def graph_hash(nodes: List[dict]) -> str:
     """Equal for graphs of the same nodes wired the same way, whatever their seeds; every round tells a node about its feeders one step further."""
     labels = {n["id"]: _digest(signature({**n, "values": n["stable"]})) for n in nodes}
@@ -397,7 +413,7 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
     filename = Path(path).name
     row = {"name": filename, "error": "", "format": "", "families": [], "used_families": [], "family_source": "", "generation": "", "domain": "", "task": "", "complexity": 0,
            "features": [], "images": 0, "version": file_version(filename), "num_nodes": 0, "models": [], "node_types": {}, "packs": [], "pack_repos": {}, "untagged": [], "core": [], "hash": "", "parts": [],
-           "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False, "name_pattern": ""}
+           "mtime": 0, "size": 0, "image": filename.lower().endswith(IMAGE_SUFFIXES), "picked": False, "name_pattern": "", "preview": ""}
     try:
         stat = Path(path).stat()
         row.update(mtime=int(stat.st_mtime), size=stat.st_size)
@@ -441,12 +457,13 @@ def parse_file(path: str, pick: Optional[dict] = None) -> dict:
             task = "video"
     row["picked"] = bool(pick.get("family") or pick.get("task"))
     row["name_pattern"] = str(pick.get("name") or "")
+    row["preview"] = str(((data.get("extra") or {}).get("arrange") or {}).get("preview") or "") if isinstance(data.get("nodes"), list) else ""
     aside = f'{RULES["note_nodes"]}|{RULES["pass_nodes"]}'
     working = [n for n in nodes if not _search(aside, n["type"])]  # two copies often differ in their notes and reroutes only
     counts: Dict[str, int] = {}
     for n in working:
         counts[n["type"]] = counts.get(n["type"], 0) + 1
-    compared = [n for n in entries if not _search(aside, n["type"])] if working else nodes  # a file of notes only is told apart by them
+    compared = compared_nodes(entries)  # a file of notes only is told apart by them
     row.update(format="ui" if isinstance(data.get("nodes"), list) else "api", families=families, used_families=used, family_source=source, generation=detect_generation(models, used), domain=domain, task=task,
                complexity=complexity(nodes), features=([api] if api else []) + features(data, nodes, models, families, task),
                images=sum(n["active"] and _search(RULES["image_input_nodes"], n["type"]) for n in nodes), num_nodes=len(nodes), models=models,

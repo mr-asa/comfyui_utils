@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import Callable, Dict, List, Optional
 
 from PIL import Image
 
-from .parse import IMAGE_SUFFIXES, RULES, TASKS, UNKNOWN, family_of_file, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
+from .parse import IMAGE_SUFFIXES, RULES, file_graph, TASKS, UNKNOWN, family_of_file, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
 
 JOURNAL_PREFIX = "workflow_moves_"
 SUFFIXES = (".json",) + IMAGE_SUFFIXES
@@ -258,20 +259,51 @@ def graphs(rows: List[dict]) -> Dict[str, str]:
     return {r["hash"]: r["path"] for r in rows if r["hash"] and not r["image"]}
 
 
-def _save_pick(path: str, pick: dict) -> None:
-    """Keep a hand picked family / task in the workflow itself ("extra"), which ComfyUI preserves."""
+def _edit_arrange(path: str, change: Callable[[dict], None]) -> None:
+    """Change `extra.arrange` in the workflow itself, which ComfyUI preserves."""
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or not isinstance(data.get("nodes"), list):
         raise ValueError("only workflows saved from the ComfyUI interface can store this")
     extra = data.get("extra") or {}
-    if pick:
-        extra["arrange"] = pick
+    arrange = extra.get("arrange") or {}
+    change(arrange)
+    if arrange:
+        extra["arrange"] = arrange
     else:
         extra.pop("arrange", None)
     data["extra"] = extra
     stat = os.stat(path)
     Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     os.utime(path, (stat.st_atime, stat.st_mtime))  # the date still tells which copy is newer
+
+
+def _save_pick(path: str, pick: dict) -> None:
+    """Keep a hand picked family / task / name in the workflow; the preview image stays."""
+    def change(arrange: dict) -> None:
+        preview = arrange.get("preview")
+        arrange.clear()
+        arrange.update(pick, **({"preview": preview} if preview else {}))
+    _edit_arrange(path, change)
+
+
+def set_preview(root: str, rows: List[dict], rel: str, preview: str, output: str, cache: Optional[dict] = None) -> str:
+    """Keep the image shown as the preview of a library workflow: a path in `output` or a full path (one inside `output` is kept relative).
+    Something that is not an image file is dropped: the newest image of its graph is shown. Returns what was kept."""
+    file = os.path.abspath(os.path.join(output, preview)) if preview else ""
+    if not file.lower().endswith(IMAGE_SUFFIXES) or not os.path.isfile(file):
+        preview = ""
+    elif os.path.commonpath([file, os.path.abspath(output)]) == os.path.abspath(output):
+        preview = os.path.relpath(file, output).replace(os.sep, "/")
+    else:
+        preview = file
+    row = next(r for r in rows if r["path"] == rel)
+    if row["locked"] or row["error"]:
+        raise ValueError("protected or not readable")
+    _edit_arrange(resolve_inside(root, rel), lambda arrange: arrange.update(preview=preview) if preview else arrange.pop("preview", None))
+    if cache is not None:
+        cache.pop(os.path.join(root, rel), None)
+    row["preview"] = preview
+    return preview
 
 
 def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: str, picks: Dict[str, dict],
@@ -403,13 +435,65 @@ def graph(root: str, rel: str) -> dict:
     return {"workflow": read_workflow(resolve_inside(root, rel, SUFFIXES))}
 
 
-def picture(root: str, rel: str) -> dict:
-    """An image that carries a workflow, scaled down for the page."""
-    with Image.open(resolve_inside(root, rel, IMAGE_SUFFIXES)) as image:
+def _thumbnail(path: str) -> dict:
+    with Image.open(path) as image:
         image.thumbnail((1024, 1024))
         small = io.BytesIO()
         image.convert("RGB").save(small, "JPEG", quality=85)
     return {"url": "data:image/jpeg;base64," + base64.b64encode(small.getvalue()).decode("ascii")}
+
+
+def picture(root: str, rel: str) -> dict:
+    """An image that carries a workflow, scaled down for the page."""
+    return _thumbnail(resolve_inside(root, rel, IMAGE_SUFFIXES))
+
+
+OUTPUT_GRAPHS: Dict[str, tuple] = {}  # output image -> (mtime, hash, parts)
+OUTPUT_LOCK = threading.Lock()  # the cards of a page ask at once: the output folder is read once
+
+
+def output_picture(root: str, rel: str, output: str, cache: Optional[dict] = None) -> dict:
+    """The preview of a workflow file: the image `extra.arrange.preview` names (in `output`, or a full path), else the newest image
+    in `output` that carries the same graph. {} when there is none."""
+    path = Path(resolve_inside(root, rel, SUFFIXES))
+    if path.suffix.lower() == ".json":
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        named = str(((data.get("extra") or {}).get("arrange") or {}).get("preview") or "") if isinstance(data, dict) else ""
+        if named:
+            file = Path(output, named)  # a full path stays as it is
+            if file.suffix.lower() in IMAGE_SUFFIXES and file.is_file():
+                return _thumbnail(str(file))
+    row = read_row(root, rel, cache=cache)
+    if not row["hash"] or not os.path.isdir(output):
+        return {}
+    wanted = Counter(row["parts"])
+    with OUTPUT_LOCK:
+        images = [os.path.join(base, f) for base, _, files in os.walk(output) for f in files if f.lower().endswith(IMAGE_SUFFIXES)]
+        images.sort(key=os.path.getmtime, reverse=True)
+        for file in images[:RULES["output_scan_limit"]]:
+            stamp = os.path.getmtime(file)
+            if OUTPUT_GRAPHS.get(file, (0,))[0] != stamp:
+                try:
+                    OUTPUT_GRAPHS[file] = (stamp, *file_graph(file))
+                except (OSError, ValueError):
+                    OUTPUT_GRAPHS[file] = (stamp, "", [])
+            _, found, parts = OUTPUT_GRAPHS[file]
+            if found == row["hash"] or (parts and sum((wanted & Counter(parts)).values()) >= RULES["preview_similarity"] * max(len(parts), len(row["parts"]))):
+                return _thumbnail(file)
+    return {}
+    with OUTPUT_LOCK:
+        images = [os.path.join(base, f) for base, _, files in os.walk(output) for f in files if f.lower().endswith(IMAGE_SUFFIXES)]
+        images.sort(key=os.path.getmtime, reverse=True)
+        for file in images[:RULES["output_scan_limit"]]:
+            stamp = os.path.getmtime(file)
+            if OUTPUT_GRAPHS.get(file, (0,))[0] != stamp:
+                try:
+                    OUTPUT_GRAPHS[file] = (stamp, file_hash(file))
+                except (OSError, ValueError):
+                    OUTPUT_GRAPHS[file] = (stamp, "")
+            if OUTPUT_GRAPHS[file][1] == graph_hash:
+                return _thumbnail(file)
+    return {}
 
 
 def diff(root: str, first: str, second: str) -> dict:

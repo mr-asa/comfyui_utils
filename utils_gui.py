@@ -1146,6 +1146,21 @@ def library_root(source: str = "library") -> str:
     return root
 
 
+def output_dir() -> str:
+    """The folder of generated images: extras.output_dir (Settings), else output inside the ComfyUI folder."""
+    with CONFIG_LOCK:
+        v2, _ = config_schema.load_v2(CONFIG_PATH, auto_migrate=False)
+    return str((v2.get("extras") or {}).get("output_dir") or "").strip() or str(resolve_comfyui_root(CONFIG_PATH) / "output")
+
+
+def choose_image(folder: str) -> str:
+    """The Open file window of this machine, in its own process (tkinter wants the main thread). "" = cancelled."""
+    code = ("import sys, tkinter; from tkinter import filedialog; w = tkinter.Tk(); w.withdraw(); w.attributes('-topmost', True); "
+            "print(filedialog.askopenfilename(initialdir=sys.argv[1], title='Preview image', filetypes=[('Images', '*.png *.webp *.jpg *.jpeg')]))")
+    done = subprocess.run([sys.executable, "-c", code, folder if os.path.isdir(folder) else ""], capture_output=True, text=True)
+    return os.path.normpath(done.stdout.strip()) if done.stdout.strip() else ""
+
+
 def model_index() -> dict:
     MODEL_INDEX.update(models.index_models(models.model_dirs(str(resolve_comfyui_root(CONFIG_PATH)))))
     return MODEL_INDEX
@@ -1196,6 +1211,8 @@ def library_scan_job(job: dict, source: str) -> dict:
 
 def library_post(action: str, body: dict) -> dict:
     source = body.get("source") if body.get("source") in LIBRARY_SOURCES else "library"
+    if action == "pickfile":
+        return {"path": choose_image(output_dir())}
     if action == "undo":
         with LIBRARY_LOCK:
             return library.undo_last(LOG_DIR)
@@ -1233,6 +1250,8 @@ def library_post(action: str, body: dict) -> dict:
         root, name = twin
     if action == "picture":
         return library.picture(root, name)
+    if action == "preview":
+        return library.output_picture(root, name, output_dir(), PARSED)
     if action == "graph":
         result = library.graph(root, name)
         file, shown = Path(root, name), resolve_comfyui_root(CONFIG_PATH) / "user" / "default" / "workflows"
@@ -1256,6 +1275,8 @@ def library_post(action: str, body: dict) -> dict:
         return {}
     with LIBRARY_LOCK:
         paths = [str(p) for p in body.get("paths", [])]
+        if action == "pin":
+            return {"preview": library.set_preview(root, scan["result"]["rows"], name, str(body.get("preview", "")).strip().strip('"'), output_dir(), PARSED)}
         if action == "tag":
             errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED, str(body.get("name", "")).strip())
             return {**library_view(source), "errors": errors}
@@ -1320,7 +1341,7 @@ def settings_state() -> dict:
             "comfyui_root": root, "custom_nodes_path": paths.get("custom_nodes_path", ""), "custom_nodes_paths": paths.get("custom_nodes_paths", []),
             "custom_nodes_repo_path": paths.get("custom_nodes_repo_path", ""), "workflows_dir": str((v2.get("extras") or {}).get("workflows_dir") or ""),
             "workflows_library_dir": str((v2.get("extras") or {}).get("workflows_library_dir") or ""),
-            "workflows_import_dir": str((v2.get("extras") or {}).get("workflows_import_dir") or ""),
+            "workflows_import_dir": str((v2.get("extras") or {}).get("workflows_import_dir") or ""), "output_dir": str((v2.get("extras") or {}).get("output_dir") or ""),
             "wheel_dir": str(wheel.get("wheel_dir") or ""),
         },
         "wheel_default": str(HERE / "whl"),
@@ -1358,7 +1379,7 @@ def save_settings(body: dict) -> dict:
         if not ok:
             warnings.append(f"ComfyUI root does not look like a ComfyUI folder ({', '.join(reasons)})")
     for label, value in (("ComfyUI custom_nodes folder", paths.get("custom_nodes_path")), ("node storage folder", paths.get("custom_nodes_repo_path")),
-                         ("My workflows folder", paths.get("workflows_library_dir")), ("import folder", paths.get("workflows_import_dir")), *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
+                         ("My workflows folder", paths.get("workflows_library_dir")), ("import folder", paths.get("workflows_import_dir")), ("output folder", paths.get("output_dir")), *(("extra custom_nodes folder", p) for p in paths.get("custom_nodes_paths", []))):
         if str(value or "").strip() and not os.path.isdir(str(value).strip()):
             warnings.append(f"{label} does not exist: {value}")
     for key in ("workflows_dir", "wheel_dir"):
@@ -1379,7 +1400,7 @@ def save_settings(body: dict) -> dict:
             "custom_nodes_paths": [str(p).strip() for p in paths.get("custom_nodes_paths", []) if str(p).strip()],
         })
         extras = v2.setdefault("extras", {})
-        for key in ("workflows_dir", "workflows_library_dir", "workflows_import_dir"):
+        for key in ("workflows_dir", "workflows_library_dir", "workflows_import_dir", "output_dir"):
             if str(paths.get(key) or "").strip():
                 extras[key] = str(paths[key]).strip()
             else:
@@ -1538,7 +1559,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = new_job("library", source)
                 run_in_thread(job, library_scan_job, source)
                 self.send_json({"job": job["id"]})
-            elif self.path in ("/api/library_detail", "/api/library_graph", "/api/library_picture", "/api/library_diff", "/api/library_text", "/api/library_edit", "/api/library_reveal", "/api/library_apply", "/api/library_delete", "/api/library_undo", "/api/library_trash", "/api/library_restore", "/api/library_purge", "/api/library_tag"):
+            elif self.path in ("/api/library_detail", "/api/library_graph", "/api/library_picture", "/api/library_preview", "/api/library_pin", "/api/library_pickfile", "/api/library_diff", "/api/library_text", "/api/library_edit", "/api/library_reveal", "/api/library_apply", "/api/library_delete", "/api/library_undo", "/api/library_trash", "/api/library_restore", "/api/library_purge", "/api/library_tag"):
                 self.send_json(library_post(self.path.rsplit("_", 1)[1], body))
             elif self.path == "/api/repo_add":
                 job = new_job("repos", changes=("scan-nodes", "scan-workflows"))
