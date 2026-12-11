@@ -1147,7 +1147,7 @@ def library_root(source: str = "library") -> str:
 
 
 def output_dir() -> str:
-    """The folder of generated images: extras.output_dir (Settings), else output inside the ComfyUI folder."""
+    """The folder ComfyUI saves into: extras.output_dir (Settings), else output inside the ComfyUI folder."""
     with CONFIG_LOCK:
         v2, _ = config_schema.load_v2(CONFIG_PATH, auto_migrate=False)
     return str((v2.get("extras") or {}).get("output_dir") or "").strip() or str(resolve_comfyui_root(CONFIG_PATH) / "output")

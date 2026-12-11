@@ -17,7 +17,7 @@ from typing import Callable, Dict, List, Optional
 
 from PIL import Image
 
-from .parse import IMAGE_SUFFIXES, RULES, file_graph, TASKS, UNKNOWN, family_of_file, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
+from .parse import IMAGE_SUFFIXES, MODEL_FILE_RE, RULES, file_graph, TASKS, UNKNOWN, family_of_file, load_nodes, name_words, pack_key, parse_file, read_workflow, signature
 
 JOURNAL_PREFIX = "workflow_moves_"
 SUFFIXES = (".json",) + IMAGE_SUFFIXES
@@ -452,47 +452,77 @@ OUTPUT_GRAPHS: Dict[str, tuple] = {}  # output image -> (mtime, hash, parts)
 OUTPUT_LOCK = threading.Lock()  # the cards of a page ask at once: the output folder is read once
 
 
+def _folder_of(text: str) -> str:
+    """The folder a save path or file prefix names ("" = none): a trailing slash or a drive path without a file name is a folder itself;
+    from the first part that changes between runs (%date%, 2026-01-05) on, only the parts before it count."""
+    text = text.strip().replace("\\", "/")
+    if not text or len(text) > 260 or text.startswith(".") or re.search(r'[<>"|?*\n]', text) or MODEL_FILE_RE.search(text):
+        return ""
+    absolute = bool(re.match(r"[A-Za-z]:/|//", text))
+    if not text.endswith("/") and not (absolute and "." not in text.rpartition("/")[2]):
+        text = text.rpartition("/")[0]
+    parts = []
+    for part in text.split("/"):
+        if re.search(r"%|\{|\d{4}-\d\d-\d\d|^\d{8}", part):
+            break
+        parts.append(part)
+    folder = "/".join(parts).rstrip("/")
+    return "" if re.fullmatch(r"[A-Za-z]:", folder) else folder
+
+
+def save_folders(data) -> List[str]:
+    """Folders the switched on save nodes of a workflow write into, relative to the output folder or full: from their own values and
+    from the texts that feed them (a pasted or joined path; a Show Text node keeps what was joined last)."""
+    if not isinstance(data, dict):
+        return []
+    if isinstance(data.get("nodes"), list):
+        graph = {n["id"]: (n["type"], n["active"], n["values"], [(name, source) for name, source, _ in n["plugs"]]) for n in load_nodes(data) or []}
+    else:  # API format: the inputs carry their names
+        graph = {str(i): (str(n["class_type"]), True, list(n.get("inputs", {}).values()), [(name, str(v[0])) for name, v in n.get("inputs", {}).items() if isinstance(v, list) and len(v) == 2])
+                 for i, n in data.items() if isinstance(n, dict) and "class_type" in n}
+
+    def texts(node: str, seen: set, depth: int = 0):
+        _, _, values, plugs = graph[node]
+        yield from (v for v in values if isinstance(v, str))
+        for name, source in plugs if depth < 6 else []:
+            if source in graph and source not in seen and (depth or re.search(r"prefix|path|folder|dir|name", name, re.I)):  # not the images that feed a save node
+                seen.add(source)
+                yield from texts(source, seen, depth + 1)
+
+    found = (_folder_of(t) for i, (kind, on, _, _) in graph.items() if on and re.search(RULES["image_output_nodes"], kind) for t in texts(i, {i}))
+    return list(dict.fromkeys(f for f in found if f))
+
+
 def output_picture(root: str, rel: str, output: str, cache: Optional[dict] = None) -> dict:
     """The preview of a workflow file: the image `extra.arrange.preview` names (in `output`, or a full path), else the newest image
-    in `output` that carries the same graph. {} when there is none."""
+    that carries the same graph, looked for in the folders its save nodes write to, then in `output`. {} when there is none."""
     path = Path(resolve_inside(root, rel, SUFFIXES))
+    data = read_workflow(str(path))
     if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
         named = str(((data.get("extra") or {}).get("arrange") or {}).get("preview") or "") if isinstance(data, dict) else ""
         if named:
             file = Path(output, named)  # a full path stays as it is
             if file.suffix.lower() in IMAGE_SUFFIXES and file.is_file():
                 return _thumbnail(str(file))
     row = read_row(root, rel, cache=cache)
-    if not row["hash"] or not os.path.isdir(output):
+    if not row["hash"]:
         return {}
     wanted = Counter(row["parts"])
+    folders = [os.path.join(output, f) for f in save_folders(data)]
     with OUTPUT_LOCK:
-        images = [os.path.join(base, f) for base, _, files in os.walk(output) for f in files if f.lower().endswith(IMAGE_SUFFIXES)]
-        images.sort(key=os.path.getmtime, reverse=True)
-        for file in images[:RULES["output_scan_limit"]]:
-            stamp = os.path.getmtime(file)
-            if OUTPUT_GRAPHS.get(file, (0,))[0] != stamp:
-                try:
-                    OUTPUT_GRAPHS[file] = (stamp, *file_graph(file))
-                except (OSError, ValueError):
-                    OUTPUT_GRAPHS[file] = (stamp, "", [])
-            _, found, parts = OUTPUT_GRAPHS[file]
-            if found == row["hash"] or (parts and sum((wanted & Counter(parts)).values()) >= RULES["preview_similarity"] * max(len(parts), len(row["parts"]))):
-                return _thumbnail(file)
-    return {}
-    with OUTPUT_LOCK:
-        images = [os.path.join(base, f) for base, _, files in os.walk(output) for f in files if f.lower().endswith(IMAGE_SUFFIXES)]
-        images.sort(key=os.path.getmtime, reverse=True)
-        for file in images[:RULES["output_scan_limit"]]:
-            stamp = os.path.getmtime(file)
-            if OUTPUT_GRAPHS.get(file, (0,))[0] != stamp:
-                try:
-                    OUTPUT_GRAPHS[file] = (stamp, file_hash(file))
-                except (OSError, ValueError):
-                    OUTPUT_GRAPHS[file] = (stamp, "")
-            if OUTPUT_GRAPHS[file][1] == graph_hash:
-                return _thumbnail(file)
+        for folder in dict.fromkeys([*(f for f in folders if os.path.isdir(f)), output]):
+            images = [os.path.join(base, f) for base, _, files in os.walk(folder) for f in files if f.lower().endswith(IMAGE_SUFFIXES)]
+            images.sort(key=os.path.getmtime, reverse=True)
+            for file in images[:RULES["output_scan_limit"]]:
+                stamp = os.path.getmtime(file)
+                if OUTPUT_GRAPHS.get(file, (0,))[0] != stamp:
+                    try:
+                        OUTPUT_GRAPHS[file] = (stamp, *file_graph(file))
+                    except (OSError, ValueError):
+                        OUTPUT_GRAPHS[file] = (stamp, "", [])
+                _, found, parts = OUTPUT_GRAPHS[file]
+                if found == row["hash"] or (parts and sum((wanted & Counter(parts)).values()) >= RULES["preview_similarity"] * max(len(parts), len(row["parts"]))):
+                    return _thumbnail(file)
     return {}
 
 

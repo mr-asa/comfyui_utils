@@ -3304,7 +3304,7 @@ const PATH_FIELDS = [
   ["workflows_library_dir", "My workflows", "Your own workflows, as ComfyUI shows them (Workflows → Library)."],
   ["workflows_dir", "Downloaded workflows", "Workflow repositories are cloned here (Workflows → Sources); Workflows → Library → GitHub lists them."],
   ["workflows_import_dir", "Import folder", "Where you drop new workflows (JSON or images). Workflows → Library → Import folder brings them into My workflows."],
-  ["output_dir", "Output folder", "Where ComfyUI saves images. Library previews of a workflow take the newest image here that carries it; a path in extra.arrange.preview is relative to it."],
+  ["output_dir", "Output folder", "Where ComfyUI saves images; relative save paths of the workflow nodes and extra.arrange.preview start here. Library previews also look in the folders the workflow's save nodes write to."],
   ["wheel_dir", "Wheel folder", "Downloaded prebuilt wheels."],
 ];
 // what an empty field means; "" = the field is optional
