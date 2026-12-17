@@ -21,6 +21,7 @@ from .parse import IMAGE_SUFFIXES, MODEL_FILE_RE, RULES, file_graph, TASKS, UNKN
 
 JOURNAL_PREFIX = "workflow_moves_"
 SUFFIXES = (".json",) + IMAGE_SUFFIXES
+LEARNED = "same model as "  # family_source of a family taken over from a workflow where it was set by hand
 DOWNLOADS = ""  # realpath of the folder the workflow sources are synced into (the caller sets it): not part of the library
 
 
@@ -148,11 +149,22 @@ def original_names(root: str, journal_dir: Path) -> Dict[str, str]:
     return names
 
 
+def _name_parts(stem: str) -> tuple:
+    """(task, middle, complexity tag) of "t2i_words_L2"; a name pattern goes around the middle, the other two stay first and last."""
+    return re.fullmatch(rf"((?:(?:{'|'.join(TASKS)})_)?)(.+?)((?:_L[1-5](?:_\d+)*)?)", stem).groups()
+
+
+def _wrap(stem: str, pattern: str) -> str:
+    task, middle, level = _name_parts(stem)
+    return task + pattern.replace("{NAME}", middle) + level
+
+
 def _unwrap(stem: str, pattern: str) -> str:
     """The name without what a name pattern ("AXXX_{NAME}") adds, so that it is never added twice."""
     before, _, after = pattern.partition("{NAME}")
-    found = re.fullmatch(f"{re.escape(before)}(.+?){re.escape(after)}", stem, re.I) if pattern else None
-    return found[1] if found else stem
+    task, middle, level = _name_parts(stem)
+    found = re.fullmatch(f"{re.escape(before)}(.+?){re.escape(after)}", middle, re.I) if pattern else None
+    return task + found[1] + level if found else stem
 
 
 def _author_words(row: dict) -> List[str]:
@@ -199,7 +211,7 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
             else:
                 stem = _unwrap(Path(row["name"]).stem, row["name_pattern"])
             if row["name_pattern"]:
-                stem = row["name_pattern"].replace("{NAME}", stem)
+                stem = _wrap(stem, row["name_pattern"])
             own = None if importing or row["image"] else row["path"].lower()  # a file moved inside dest may keep its own place
             target, n = f"{row['suggested']}/{stem}.json", 1
             while target.lower() != own and (target.lower() in taken or os.path.exists(os.path.join(dest, target))):
@@ -210,9 +222,33 @@ def plan_targets(dest: str, rows: List[dict], importing: bool = False) -> None:
                 row[key] = target
 
 
-def settle(root: str, rows: List[dict], dest: str = "", known: Optional[Dict[str, str]] = None) -> None:
-    """Status and new place of every row. With `dest` the rows are an import folder and `known` the graphs `dest` already has.
+def base_model(row: dict) -> str:
+    """The only base model a workflow runs, without folder and precision ("ace_music_v1_flash"); "" when it runs none or several."""
+    keys = {"_".join(w for w in re.split(r"[-_. ]+", m["file"].rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()) if not re.fullmatch(RULES["precision_words"], w))
+            for m in row["models"] if m["kind"] == "diffusion" and m["active"]}
+    return keys.pop() if len(keys) == 1 else ""
+
+
+def learn_families(rows: List[dict], teachers: List[dict]) -> None:
+    """A row without a family gets the one set by hand for its base model, in `rows` or in `teachers`; none when the hand picks disagree."""
+    taught: Dict[str, Dict[str, str]] = {}
+    for row in [*teachers, *rows]:
+        if row["family_source"] == "set by hand" and row["families"][0] not in (RULES["technique_dir"], RULES["multi_model_dir"]) and base_model(row):
+            taught.setdefault(base_model(row), {}).setdefault(row["families"][0], row["name"])
+    for row in rows:
+        if row["families"] and not row["family_source"].startswith(LEARNED):
+            continue
+        found = taught.get(base_model(row), {})
+        family, name = next(iter(found.items())) if len(found) == 1 else ("", "")
+        families = [family] if family else []
+        row.update(families=families, used_families=families, family_source=LEARNED + name if family else "")
+        row["suggested"] = "" if row["locked"] else suggest_dir(row)
+
+
+def settle(root: str, rows: List[dict], dest: str = "", known: Optional[Dict[str, str]] = None, teachers: List[dict] = []) -> None:
+    """Status and new place of every row. With `dest` the rows are an import folder, `known` the graphs `dest` already has and `teachers` its rows.
     "twin" names the file that holds the same graph: {"path", "dest": it lies in `dest`, not among the rows}."""
+    learn_families(rows, teachers)
     seen: set = set()  # a file listed twice through links counts once; the copy in one's own folders is the main one
     known, here = known or {}, {}
     for row in sorted(rows, key=lambda r: (r["locked"], r["image"])):  # JSON before images that carry the same graph
@@ -240,7 +276,7 @@ def settle(root: str, rows: List[dict], dest: str = "", known: Optional[Dict[str
 
 
 def scan(root: str, progress: Optional[Callable[[int, int, str], None]] = None, dest: str = "", known: Optional[Dict[str, str]] = None,
-         picks: Optional[Dict[str, dict]] = None, cache: Optional[dict] = None, originals: Optional[Dict[str, str]] = None) -> dict:
+         picks: Optional[Dict[str, dict]] = None, cache: Optional[dict] = None, originals: Optional[Dict[str, str]] = None, teachers: List[dict] = []) -> dict:
     files = list_files(root)
     rows = []
     for i, rel in enumerate(files, 1):
@@ -250,7 +286,7 @@ def scan(root: str, progress: Optional[Callable[[int, int, str], None]] = None, 
             rows.append(row)
         if progress:
             progress(i, len(files), rel)
-    settle(root, rows, dest, known)
+    settle(root, rows, dest, known, teachers)
     return {"root": root, "rows": rows, "duplicates": find_duplicates([r for r in rows if not r["image"]])}
 
 
@@ -307,7 +343,7 @@ def set_preview(root: str, rows: List[dict], rel: str, preview: str, output: str
 
 
 def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: str, picks: Dict[str, dict],
-              dest: str = "", known: Optional[Dict[str, str]] = None, cache: Optional[dict] = None, name: str = "") -> List[str]:
+              dest: str = "", known: Optional[Dict[str, str]] = None, cache: Optional[dict] = None, name: str = "", teachers: List[dict] = []) -> List[str]:
     """Set family and task by hand ("" = automatic) and the name pattern ("AXXX_{NAME}"; "" keeps the one a file has, "{NAME}" removes it)
     and update `rows`. Library JSON files store it; for images and import folders it is held in `picks` and written into the file that an import creates. Returns errors."""
     if family and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", family):
@@ -334,7 +370,7 @@ def set_picks(root: str, rows: List[dict], rels: List[str], family: str, task: s
             rows[at[rel]] = {**read_row(root, rel, picks.get(rel), not dest), "original": row["original"]}
         except (OSError, ValueError) as e:
             errors.append(f"{rel}: {e}")
-    settle(root, rows, dest, known)
+    settle(root, rows, dest, known, teachers)
     return errors
 
 

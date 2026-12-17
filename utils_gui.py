@@ -1195,14 +1195,15 @@ def library_scan_job(job: dict, source: str) -> dict:
 
     root = library_root(source)
     picks = LIBRARY_SCANS.get(source, {}).get("picks", {})
-    dest, known = "", {}
+    dest, known, teachers = "", {}, []
     if source != "library":
         dest = library_root()
         job["log"].append(f"Reading {dest} to skip what you already have")
-        known = library.graphs(library.scan(dest, progress("My workflows"), cache=PARSED)["rows"])
+        teachers = library.scan(dest, progress("My workflows"), cache=PARSED)["rows"]
+        known = library.graphs(teachers)
     job["log"].append(f"Scanning {root}")
-    result = library.scan(root, progress({"library": "Workflows", "github": "GitHub", "import": "Import folder"}[source]), dest, known, picks, PARSED, library.original_names(root, LOG_DIR))
-    LIBRARY_SCANS[source] = {"result": result, "picks": picks, "dest": dest, "known": known}
+    result = library.scan(root, progress({"library": "Workflows", "github": "GitHub", "import": "Import folder"}[source]), dest, known, picks, PARSED, library.original_names(root, LOG_DIR), teachers)
+    LIBRARY_SCANS[source] = {"result": result, "picks": picks, "dest": dest, "known": known, "teachers": teachers}
     errors = sum(r["status"] == "error" for r in result["rows"])
     images = sum(r["image"] for r in result["rows"])
     job["log"].append(f"{len(result['rows'])} workflows ({images} in images), {len(result['duplicates'])} duplicate groups, {errors} not readable")
@@ -1239,6 +1240,9 @@ def library_post(action: str, body: dict) -> dict:
     if action == "detail":
         library.resolve_inside(root, name, library.SUFFIXES)
         row = library.read_row(root, name, picks.get(name), own)
+        listed = next((r for r in scan["result"]["rows"] if r["path"] == name), None) if scan and not body.get("trash") else None
+        if listed and listed["family_source"].startswith(library.LEARNED):  # known from the other files, not from this one
+            row.update({k: listed[k] for k in ("families", "used_families", "family_source", "suggested")})
         if twin and os.path.isfile(os.path.join(*twin)):
             other = library.read_row(*twin, cache=PARSED)
             row["twin"] = {**{k: other[k] for k in ("mtime", "size", "num_nodes")}, "full": os.path.normpath(os.path.join(*twin)),
@@ -1278,7 +1282,7 @@ def library_post(action: str, body: dict) -> dict:
         if action == "pin":
             return {"preview": library.set_preview(root, scan["result"]["rows"], name, str(body.get("preview", "")).strip().strip('"'), output_dir(), PARSED)}
         if action == "tag":
-            errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED, str(body.get("name", "")).strip())
+            errors = library.set_picks(root, scan["result"]["rows"], paths, str(body["family"]).strip(), str(body["task"]), scan["picks"], scan["dest"], scan["known"], PARSED, str(body.get("name", "")).strip(), scan["teachers"])
             return {**library_view(source), "errors": errors}
         if action == "delete":
             if source == "github":
